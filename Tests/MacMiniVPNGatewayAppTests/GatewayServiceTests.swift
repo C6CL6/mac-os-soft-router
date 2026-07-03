@@ -2,10 +2,17 @@ import XCTest
 @testable import MacMiniVPNGatewayApp
 
 final class GatewayServiceTests: XCTestCase {
-    func testDefaultGatewayPathUsesCurrentRuntimeDirectory() {
+    func testDefaultGatewayPathFallsBackToCurrentRuntimeDirectory() {
         XCTAssertEqual(
-            GatewayService.defaultGatewayPath,
+            GatewayService.defaultGatewayPath(),
             "/Volumes/长城/codex练习/mac-mini-anycast-gateway"
+        )
+    }
+
+    func testInstalledGatewayPathUsesSystemApplicationSupport() {
+        XCTAssertEqual(
+            GatewayService.installedGatewayPath,
+            "/Library/Application Support/Mac Mini VPN Gateway/runtime"
         )
     }
 

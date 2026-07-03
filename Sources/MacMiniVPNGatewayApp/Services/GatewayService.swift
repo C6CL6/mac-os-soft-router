@@ -1,7 +1,16 @@
 import Foundation
 
 struct GatewayService {
-    static let defaultGatewayPath = "/Volumes/长城/codex练习/mac-mini-anycast-gateway"
+    static let installedGatewayPath = "/Library/Application Support/Mac Mini VPN Gateway/runtime"
+    static let localGatewayPath = "/Volumes/长城/codex练习/mac-mini-anycast-gateway"
+
+    static func defaultGatewayPath(fileManager: FileManager = .default) -> String {
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: installedGatewayPath, isDirectory: &isDirectory), isDirectory.boolValue {
+            return installedGatewayPath
+        }
+        return localGatewayPath
+    }
 
     var gatewayPath: String
     var commandRunner: CommandRunning = CommandRunner()

@@ -16,7 +16,7 @@ final class GatewayStore: ObservableObject {
     @Published var lastError: String?
 
     init() {
-        self.gatewayPath = UserDefaults.standard.string(forKey: gatewayPathKey) ?? GatewayService.defaultGatewayPath
+        self.gatewayPath = UserDefaults.standard.string(forKey: gatewayPathKey) ?? GatewayService.defaultGatewayPath()
     }
 
     var service: GatewayService {
@@ -24,7 +24,7 @@ final class GatewayStore: ObservableObject {
     }
 
     func resetGatewayPath() {
-        gatewayPath = GatewayService.defaultGatewayPath
+        gatewayPath = GatewayService.defaultGatewayPath()
         refreshStatus()
     }
 

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+RUNTIME_DIR="/Library/Application Support/Mac Mini VPN Gateway/runtime"
+CONFIG_FILE="$RUNTIME_DIR/config.env"
+EXAMPLE_FILE="$RUNTIME_DIR/config.env.example"
+LOG_DIR="$RUNTIME_DIR/logs"
+PF_DIR="$RUNTIME_DIR/pf"
+
+mkdir -p "$LOG_DIR" "$PF_DIR"
+
+if [ ! -f "$CONFIG_FILE" ] && [ -f "$EXAMPLE_FILE" ]; then
+  cp "$EXAMPLE_FILE" "$CONFIG_FILE"
+fi
+
+chmod -R a+rX "$RUNTIME_DIR"
+chmod +x "$RUNTIME_DIR"/bin/*.sh 2>/dev/null || true
+
+cat >"/Library/Application Support/Mac Mini VPN Gateway/README-INSTALLED.txt" <<README
+Mac Mini VPN Gateway has been installed.
+
+App:
+/Applications/Mac Mini VPN Gateway.app
+
+Runtime:
+$RUNTIME_DIR
+
+Before starting the gateway, review:
+$CONFIG_FILE
+
+The app asks for administrator authorization when it starts, stops, installs, or
+uninstalls the network gateway service.
+README
+
+exit 0
