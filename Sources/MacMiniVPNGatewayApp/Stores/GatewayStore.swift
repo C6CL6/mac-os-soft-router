@@ -11,8 +11,11 @@ final class GatewayStore: ObservableObject {
     }
 
     @Published var status: GatewayStatus = .empty
+    @Published var devices: [GatewayDevice] = []
+    @Published var blockedIPs: Set<String> = []
+    @Published var trafficSnapshot: TrafficSnapshot = .empty
     @Published var isBusy = false
-    @Published var lastMessage = "Ready."
+    @Published var lastMessage = "就绪。"
     @Published var lastError: String?
 
     init() {
@@ -37,27 +40,52 @@ final class GatewayStore: ObservableObject {
     }
 
     func refreshStatus() {
-        run(label: "Refresh Status") {
-            let newStatus = try service.status()
-            status = newStatus
-            lastMessage = "Status refreshed."
+        run(label: "刷新状态") {
+            try refreshData()
+            lastMessage = "状态已刷新。"
         }
     }
 
     func startGateway() {
-        runPrivileged(.start, successMessage: "Gateway start command completed.")
+        runPrivileged(.start, successMessage: "网关启动命令已完成。")
     }
 
     func stopGateway() {
-        runPrivileged(.stop, successMessage: "Gateway stop command completed.")
+        runPrivileged(.stop, successMessage: "网关停止命令已完成。")
     }
 
     func installLaunchd() {
-        runPrivileged(.installLaunchd, successMessage: "Auto start install command completed.")
+        runPrivileged(.installLaunchd, successMessage: "开机自启安装命令已完成。")
     }
 
     func uninstallLaunchd() {
-        runPrivileged(.uninstallLaunchd, successMessage: "Auto start uninstall command completed.")
+        runPrivileged(.uninstallLaunchd, successMessage: "开机自启卸载命令已完成。")
+    }
+
+
+    func isBlocked(_ device: GatewayDevice) -> Bool {
+        blockedIPs.contains(device.ipAddress)
+    }
+
+    func setDevice(_ device: GatewayDevice, allowed: Bool) {
+        run(label: allowed ? "允许设备" : "阻止设备") {
+            let result = try service.setDevice(device.ipAddress, allowed: allowed)
+            if result.succeeded {
+                try refreshData()
+                lastMessage = allowed ? "已允许设备：\(device.ipAddress)" : "已阻止设备：\(device.ipAddress)"
+            } else {
+                lastError = result.combinedOutput.isEmpty ? "命令退出码：\(result.exitCode)。" : result.combinedOutput
+                lastMessage = allowed ? "允许设备失败。" : "阻止设备失败。"
+            }
+        }
+    }
+
+    private func refreshData() throws {
+        let newStatus = try service.status()
+        status = newStatus
+        devices = service.approximateDevices(for: newStatus)
+        blockedIPs = service.blockedIPs()
+        trafficSnapshot = service.trafficSnapshot(for: newStatus)
     }
 
     private func run(label: String, operation: () throws -> Void) {
@@ -76,7 +104,7 @@ final class GatewayStore: ObservableObject {
             try operation()
         } catch {
             lastError = error.localizedDescription
-            lastMessage = "\(label) failed."
+            lastMessage = "\(label)失败。"
         }
     }
 
@@ -84,11 +112,11 @@ final class GatewayStore: ObservableObject {
         run(label: script.displayName) {
             let result = try service.runPrivileged(script)
             if result.succeeded {
+                try refreshData()
                 lastMessage = successMessage
-                refreshStatus()
             } else {
-                lastError = result.combinedOutput.isEmpty ? "Command exited with code \(result.exitCode)." : result.combinedOutput
-                lastMessage = "\(script.displayName) failed."
+                lastError = result.combinedOutput.isEmpty ? "命令退出码：\(result.exitCode)。" : result.combinedOutput
+                lastMessage = "\(script.displayName)失败。"
             }
         }
     }

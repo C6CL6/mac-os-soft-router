@@ -1,0 +1,51 @@
+import Foundation
+
+enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
+    case dashboard
+    case devices
+    case operations
+    case logs
+
+    var id: String {
+        rawValue
+    }
+
+    var title: String {
+        switch self {
+        case .dashboard:
+            return "仪表盘"
+        case .devices:
+            return "设备"
+        case .operations:
+            return "操作"
+        case .logs:
+            return "日志"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .dashboard:
+            return "网关总览"
+        case .devices:
+            return "近似活跃"
+        case .operations:
+            return "启停与自启"
+        case .logs:
+            return "状态输出"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .dashboard:
+            return "gauge.with.dots.needle.67percent"
+        case .devices:
+            return "desktopcomputer.and.macbook"
+        case .operations:
+            return "switch.2"
+        case .logs:
+            return "doc.text.magnifyingglass"
+        }
+    }
+}

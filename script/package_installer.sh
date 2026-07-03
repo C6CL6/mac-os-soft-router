@@ -10,6 +10,8 @@ SCRIPTS_DIR="$ROOT_DIR/installer/scripts"
 APP_BUNDLE="$DIST_DIR/$APP_DISPLAY_NAME.app"
 PKG_UNSIGNED="$DIST_DIR/$APP_DISPLAY_NAME-unsigned.pkg"
 PKG_SIGNED="$DIST_DIR/$APP_DISPLAY_NAME.pkg"
+PKG_UNSIGNED_TMP="$BUILD_DIR/$APP_DISPLAY_NAME-unsigned.pkg"
+PKG_SIGNED_TMP="$BUILD_DIR/$APP_DISPLAY_NAME.pkg"
 RUNTIME_SOURCE="${GATEWAY_RUNTIME_SOURCE:-/Volumes/长城/codex练习/mac-mini-anycast-gateway}"
 INSTALLER_IDENTITY="${DEVELOPER_ID_INSTALLER:-}"
 
@@ -55,16 +57,18 @@ COPYFILE_DISABLE=1 pkgbuild \
   --identifier "com.a-tube.mac-mini-vpn-gateway.pkg" \
   --version "1.0.0" \
   --install-location "/" \
-  "$PKG_UNSIGNED"
+  "$PKG_UNSIGNED_TMP"
 
 if [ -n "$INSTALLER_IDENTITY" ]; then
   productsign \
     --sign "$INSTALLER_IDENTITY" \
-    "$PKG_UNSIGNED" \
-    "$PKG_SIGNED"
+    "$PKG_UNSIGNED_TMP" \
+    "$PKG_SIGNED_TMP"
+  ditto "$PKG_SIGNED_TMP" "$PKG_SIGNED"
   rm -f "$PKG_UNSIGNED"
   pkgutil --check-signature "$PKG_SIGNED"
 else
+  ditto "$PKG_UNSIGNED_TMP" "$PKG_UNSIGNED"
   echo "created unsigned installer: $PKG_UNSIGNED"
   echo "set DEVELOPER_ID_INSTALLER='Developer ID Installer: ...' to create signed pkg"
 fi

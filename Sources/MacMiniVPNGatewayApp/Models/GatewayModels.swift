@@ -10,15 +10,15 @@ enum GatewayScript: String, CaseIterable {
     var displayName: String {
         switch self {
         case .status:
-            return "Status"
+            return "状态"
         case .start:
-            return "Start Gateway"
+            return "启动网关"
         case .stop:
-            return "Stop Gateway"
+            return "停止网关"
         case .installLaunchd:
-            return "Install Auto Start"
+            return "安装开机自启"
         case .uninstallLaunchd:
-            return "Uninstall Auto Start"
+            return "卸载开机自启"
         }
     }
 }
@@ -49,6 +49,22 @@ struct GatewayStatus: Equatable {
     var vpnInterface: String?
     var ipv4Forwarding: String?
     var recentLog: String?
+
+    var health: GatewayHealth {
+        let hasLAN = lanInterface?.isEmpty == false && lanIP?.isEmpty == false
+        let hasVPN = vpnInterface?.hasPrefix("utun") == true
+        let forwardingEnabled = ipv4Forwarding == "1"
+
+        if hasLAN && hasVPN && forwardingEnabled {
+            return .active
+        }
+
+        if hasLAN || hasVPN || forwardingEnabled {
+            return .partial
+        }
+
+        return .inactive
+    }
 
     static let empty = GatewayStatus(rawOutput: "")
 
@@ -99,16 +115,97 @@ struct GatewayStatus: Equatable {
     }
 }
 
+enum GatewayHealth: Equatable {
+    case active
+    case partial
+    case inactive
+
+    var localizedTitle: String {
+        switch self {
+        case .active:
+            return "运行中"
+        case .partial:
+            return "部分就绪"
+        case .inactive:
+            return "未运行"
+        }
+    }
+
+    var localizedSummary: String {
+        switch self {
+        case .active:
+            return "VPN 出口、内网地址与 IPv4 转发均已就绪"
+        case .partial:
+            return "部分检查通过，建议刷新状态或检查 VPN"
+        case .inactive:
+            return "未检测到可用的网关状态"
+        }
+    }
+}
+
+struct GatewayDevice: Identifiable, Equatable {
+    let id: String
+    let ipAddress: String
+    let macAddress: String?
+    let firstSeen: Date
+    let lastSeen: Date
+
+    var durationText: String {
+        let seconds = max(0, Int(lastSeen.timeIntervalSince(firstSeen)))
+        if seconds < 60 {
+            return "少于 1 分钟"
+        }
+        let minutes = seconds / 60
+        if minutes < 60 {
+            return "约 \(minutes) 分钟"
+        }
+        let hours = minutes / 60
+        return "约 \(hours) 小时"
+    }
+}
+
+struct TrafficSnapshot: Equatable {
+    var inboundBytes: Int64
+    var outboundBytes: Int64
+
+    static let empty = TrafficSnapshot(inboundBytes: 0, outboundBytes: 0)
+
+    var inboundText: String {
+        Self.format(bytes: inboundBytes)
+    }
+
+    var outboundText: String {
+        Self.format(bytes: outboundBytes)
+    }
+
+    private static func format(bytes: Int64) -> String {
+        if bytes <= 0 {
+            return "暂无数据"
+        }
+        let units = ["B", "KB", "MB", "GB", "TB"]
+        var value = Double(bytes)
+        var index = 0
+        while value >= 1024 && index < units.count - 1 {
+            value /= 1024
+            index += 1
+        }
+        return String(format: "%.1f %@", value, units[index])
+    }
+}
+
 enum GatewayValidationError: LocalizedError, Equatable {
     case missingGatewayDirectory(String)
     case missingScript(String)
+    case invalidIPAddress(String)
 
     var errorDescription: String? {
         switch self {
         case .missingGatewayDirectory(let path):
-            return "Gateway directory does not exist: \(path)"
+            return "找不到网关运行目录：\(path)"
         case .missingScript(let path):
-            return "Gateway script does not exist: \(path)"
+            return "找不到网关脚本：\(path)"
+        case .invalidIPAddress(let ipAddress):
+            return "无效的 IP 地址：\(ipAddress)"
         }
     }
 }
