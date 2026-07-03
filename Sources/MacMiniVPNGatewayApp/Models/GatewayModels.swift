@@ -170,6 +170,13 @@ struct TrafficSnapshot: Equatable {
 
     static let empty = TrafficSnapshot(inboundBytes: 0, outboundBytes: 0)
 
+    func subtracting(_ baseline: TrafficSnapshot) -> TrafficSnapshot {
+        TrafficSnapshot(
+            inboundBytes: max(0, inboundBytes - baseline.inboundBytes),
+            outboundBytes: max(0, outboundBytes - baseline.outboundBytes)
+        )
+    }
+
     var inboundText: String {
         Self.format(bytes: inboundBytes)
     }

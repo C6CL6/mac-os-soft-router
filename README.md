@@ -1,6 +1,6 @@
-# Mac Mini VPN Gateway App
+# Mac OS软路由 App
 
-Native macOS manager for the existing Mac Mini VPN Gateway runtime.
+Native macOS manager for the existing Mac OS软路由 runtime.
 
 ## Runtime Targets
 
@@ -10,7 +10,7 @@ For local development on this Mac, the app falls back to:
 
 For installed distribution on another Mac, the installer places the runtime at:
 
-`/Library/Application Support/Mac Mini VPN Gateway/runtime`
+`/Library/Application Support/Mac OS软路由/runtime`
 
 The app prefers the installed distribution path when it exists. It does not
 rename or migrate the current local runtime directory.
@@ -37,7 +37,7 @@ Then create a local unsigned installer package:
 
 The unsigned pkg is useful for local inspection only:
 
-`dist/Mac Mini VPN Gateway-unsigned.pkg`
+`dist/Mac OS软路由-unsigned.pkg`
 
 ## Public Release
 
@@ -65,18 +65,18 @@ After replacing the example values, build the signed and notarized release:
 
 The release script creates:
 
-- `dist/Mac Mini VPN Gateway.app`
-- `dist/Mac Mini VPN Gateway.pkg`
-- `dist/Mac Mini VPN Gateway.dmg`
+- `dist/Mac OS软路由.app`
+- `dist/Mac OS软路由.pkg`
+- `dist/Mac OS软路由.dmg`
 
 It signs the app with hardened runtime, signs the installer package, submits the
 pkg and dmg to Apple notarization, staples tickets, and runs Gatekeeper checks.
 
 ## Artifacts
 
-- `dist/Mac Mini VPN Gateway.app`
-- `dist/Mac Mini VPN Gateway.dmg`
-- `dist/Mac Mini VPN Gateway.pkg` when built through `script/release.sh`
+- `dist/Mac OS软路由.app`
+- `dist/Mac OS软路由.dmg`
+- `dist/Mac OS软路由.pkg` when built through `script/release.sh`
 
 The app is ad-hoc signed for local use, but it is not Apple-notarized. Other
 Macs may still show Gatekeeper warnings unless `script/release.sh` is run with

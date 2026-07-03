@@ -46,7 +46,13 @@ struct ContentView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.35))
+            .background(
+                LinearGradient(
+                    colors: [DashboardPalette.paper, DashboardPalette.surface.opacity(0.92)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
             .task {
                 if store.status.rawOutput.isEmpty {
                     store.refreshStatus()
@@ -59,22 +65,22 @@ struct ContentView: View {
         HStack(alignment: .center, spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(healthColor.opacity(0.16))
+                    .fill(DashboardPalette.ink)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(healthColor.opacity(0.35), lineWidth: 1)
+                            .stroke(DashboardPalette.ink.opacity(0.22), lineWidth: 1)
                     )
                 Text("A")
                     .font(.system(size: 24, weight: .black, design: .rounded))
-                    .foregroundStyle(healthColor)
+                    .foregroundStyle(DashboardPalette.surface)
             }
             .frame(width: 48, height: 48)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("A-tube Gateway")
+                Text("Mac OS软路由")
                     .font(.largeTitle)
                     .fontWeight(.semibold)
-                Text("Mac mini 家庭 VPN 网关控制台")
+                Text("出品方：A-tube 的灵感实验室")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -100,35 +106,55 @@ struct ContentView: View {
     }
 
     private var healthBanner: some View {
-        HStack(alignment: .center, spacing: 16) {
-            Circle()
-                .fill(healthColor)
-                .frame(width: 18, height: 18)
-                .shadow(color: healthColor.opacity(0.35), radius: 8)
+        HStack(alignment: .center, spacing: 18) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(healthColor.opacity(0.18))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(healthColor.opacity(0.62), lineWidth: 1)
+                    )
+                Circle()
+                    .fill(healthColor)
+                    .frame(width: 16, height: 16)
+                    .shadow(color: healthColor.opacity(0.55), radius: 10)
+            }
+            .frame(width: 46, height: 46)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(store.status.health.localizedTitle)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(DashboardPalette.text)
                 Text(store.status.health.localizedSummary)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DashboardPalette.mutedText)
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
                 Text("当前出口")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DashboardPalette.mutedText)
                 Text(store.status.vpnInterface ?? "未检测到")
                     .font(.title3)
                     .fontWeight(.semibold)
+                    .foregroundStyle(DashboardPalette.text)
                     .textSelection(.enabled)
             }
         }
-        .padding(18)
-        .background(.regularMaterial)
+        .padding(20)
+        .background(dashboardCardBackground(strength: 0.92))
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(healthColor)
+                .frame(width: 5)
+        }
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(DashboardPalette.gridLine.opacity(0.9), lineWidth: 1)
+        )
     }
 
     private var statusGrid: some View {
@@ -137,81 +163,121 @@ struct ContentView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            StatusCard(title: "内网接口", value: store.status.lanInterface, systemImage: "cable.connector")
-            StatusCard(title: "内网地址", value: store.status.lanIP, systemImage: "network")
-            StatusCard(title: "内网网段", value: store.status.lanCIDR, systemImage: "number")
-            StatusCard(title: "VPN 出口", value: store.status.vpnInterface, systemImage: "lock.shield")
-            StatusCard(title: "IPv4 转发", value: forwardingText, systemImage: "arrow.triangle.branch")
-            StatusCard(title: "PF 锚点", value: store.status.pfAnchor, systemImage: "firewall")
+            StatusCard(title: "内网接口", value: store.status.lanInterface, systemImage: "cable.connector", accent: DashboardPalette.accent)
+            StatusCard(title: "内网地址", value: store.status.lanIP, systemImage: "network", accent: DashboardPalette.snakeHead)
+            StatusCard(title: "内网网段", value: store.status.lanCIDR, systemImage: "number", accent: DashboardPalette.snakeBody)
+            StatusCard(title: "VPN 出口", value: store.status.vpnInterface, systemImage: "lock.shield", accent: DashboardPalette.accent)
+            StatusCard(title: "IPv4 转发", value: forwardingText, systemImage: "arrow.triangle.branch", accent: store.status.ipv4Forwarding == "1" ? DashboardPalette.snakeHead : DashboardPalette.food)
+            StatusCard(title: "PF 锚点", value: store.status.pfAnchor, systemImage: "firewall", accent: DashboardPalette.warning)
         }
     }
 
     private var trafficPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("粗略流量")
+                Text("流量")
                     .font(.headline)
                 Spacer()
-                Text("累计读数，非精确审计")
+                Text("自上次刷新后累计")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             HStack(spacing: 12) {
-                metricTile(title: "对内接收", value: store.trafficSnapshot.inboundText, icon: "arrow.down.left.circle")
-                metricTile(title: "对外发送", value: store.trafficSnapshot.outboundText, icon: "arrow.up.right.circle")
-                metricTile(title: "近似设备", value: "\(store.devices.count) 台", icon: "desktopcomputer.and.macbook")
+                metricTile(title: "对内接收", value: store.trafficSnapshot.inboundText, icon: "arrow.down.left.circle", accent: DashboardPalette.accent)
+                metricTile(title: "对外发送", value: store.trafficSnapshot.outboundText, icon: "arrow.up.right.circle", accent: DashboardPalette.snakeHead)
+                metricTile(title: "经过网关", value: "\(store.routedDevices.count) / \(store.devices.count) 台", icon: "desktopcomputer.and.macbook", accent: DashboardPalette.warning)
             }
         }
+        .padding(14)
+        .background(dashboardCardBackground(strength: 0.72))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(DashboardPalette.gridLine.opacity(0.65), lineWidth: 1)
+        )
     }
 
     private var devicesPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("设备", subtitle: "通过 ARP 表近似识别，表示近期在内网可见；可按 IP 阻止或允许通过软路由。")
+            sectionTitle("设备", subtitle: "正在经过网关来自 pf state 近似识别；仅内网可见表示设备在同网段出现，但未确认正在走软路由。")
 
             if store.devices.isEmpty {
-                emptyState(icon: "desktopcomputer.trianglebadge.exclamationmark", title: "暂未识别到活跃设备", message: "请刷新状态；如果客户端刚刚切到 Mac mini 网关，可能需要几秒钟才会出现在列表里。")
+                emptyState(icon: "desktopcomputer.trianglebadge.exclamationmark", title: "暂未识别到设备", message: "请刷新状态；如果客户端刚刚切到 Mac mini 网关，可能需要几秒钟才会出现在列表里。")
+            } else {
+                deviceGroup(title: "正在经过网关", subtitle: "这些 IP 近期出现在 pf 转发状态里", devices: store.routedDevices, emptyText: "暂未确认有设备正在经过软路由")
+                deviceGroup(title: "仅内网可见 / 未确认", subtitle: "这些设备在同网段可见，但未确认正在走软路由", devices: store.lanOnlyDevices, emptyText: "没有其它内网设备")
+            }
+        }
+    }
+
+    private func deviceGroup(title: String, subtitle: String, devices: [GatewayDevice], emptyText: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(devices.count) 台")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if devices.isEmpty {
+                Text(emptyText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(.regularMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {
                 VStack(spacing: 8) {
-                    ForEach(store.devices) { device in
-                        HStack(spacing: 12) {
-                            Image(systemName: "display")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(device.ipAddress)
-                                    .font(.headline)
-                                    .textSelection(.enabled)
-                                Text(device.macAddress ?? "MAC 未知")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 6) {
-                                Text(store.isBlocked(device) ? "已阻止" : "允许中")
-                                    .font(.caption)
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(store.isBlocked(device) ? .red : .green)
-                                Text(device.durationText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Button {
-                                store.setDevice(device, allowed: store.isBlocked(device))
-                            } label: {
-                                Label(store.isBlocked(device) ? "允许" : "阻止", systemImage: store.isBlocked(device) ? "checkmark.shield" : "hand.raised.fill")
-                            }
-                            .buttonStyle(.bordered)
-                            .disabled(store.isBusy)
-                        }
-                        .padding(12)
-                        .background(.regularMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    ForEach(devices) { device in
+                        deviceRow(device)
                     }
                 }
             }
         }
+    }
+
+    private func deviceRow(_ device: GatewayDevice) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: store.isRouted(device) ? "network" : "display")
+                .foregroundStyle(store.isRouted(device) ? .green : .secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(device.ipAddress)
+                    .font(.headline)
+                    .textSelection(.enabled)
+                Text(device.macAddress ?? "MAC 未知")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(store.isBlocked(device) ? "已阻止" : (store.isRouted(device) ? "经过网关" : "未确认"))
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(store.isBlocked(device) ? .red : (store.isRouted(device) ? .green : .secondary))
+                Text(device.durationText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                store.setDevice(device, allowed: store.isBlocked(device))
+            } label: {
+                Label(store.isBlocked(device) ? "允许" : "阻止", systemImage: store.isBlocked(device) ? "checkmark.shield" : "hand.raised.fill")
+            }
+            .buttonStyle(.bordered)
+            .disabled(store.isBusy)
+        }
+        .padding(12)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var operationsPage: some View {
@@ -333,18 +399,20 @@ struct ContentView: View {
         }
     }
 
-    private func metricTile(title: String, value: String, icon: String) -> some View {
+    private func metricTile(title: String, value: String, icon: String, accent: Color) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(accent)
+                .frame(width: 26)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DashboardPalette.mutedText)
                 Text(value)
                     .font(.title3)
                     .fontWeight(.semibold)
+                    .foregroundStyle(DashboardPalette.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -352,8 +420,12 @@ struct ContentView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial)
+        .background(DashboardPalette.boardBackground.opacity(0.76))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(accent.opacity(0.28), lineWidth: 1)
+        )
     }
 
     private func emptyState(icon: String, title: String, message: String) -> some View {
@@ -390,11 +462,46 @@ struct ContentView: View {
     private var healthColor: Color {
         switch store.status.health {
         case .active:
-            return .green
+            return DashboardPalette.snakeHead
         case .partial:
-            return .orange
+            return DashboardPalette.warning
         case .inactive:
-            return .red
+            return DashboardPalette.food
         }
     }
+
+    private func dashboardCardBackground(strength: Double) -> some ShapeStyle {
+        LinearGradient(
+            colors: [
+                DashboardPalette.surface.opacity(strength),
+                DashboardPalette.paper.opacity(strength * 0.94)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
+enum DashboardPalette {
+    static let paper = Color(red: 238 / 255, green: 232 / 255, blue: 220 / 255)
+    static let surface = Color(red: 251 / 255, green: 248 / 255, blue: 241 / 255)
+    static let ink = Color(red: 43 / 255, green: 39 / 255, blue: 34 / 255)
+    static let muted = Color(red: 104 / 255, green: 97 / 255, blue: 87 / 255)
+    static let brick = Color(red: 145 / 255, green: 63 / 255, blue: 48 / 255)
+    static let brickDark = Color(red: 113 / 255, green: 49 / 255, blue: 37 / 255)
+    static let green = Color(red: 66 / 255, green: 98 / 255, blue: 85 / 255)
+    static let greenSoft = Color(red: 217 / 255, green: 226 / 255, blue: 212 / 255)
+    static let line = Color(red: 139 / 255, green: 132 / 255, blue: 121 / 255)
+    static let focus = Color(red: 199 / 255, green: 123 / 255, blue: 97 / 255)
+
+    static let background = paper
+    static let boardBackground = surface
+    static let gridLine = line
+    static let snakeHead = green
+    static let snakeBody = greenSoft
+    static let food = brick
+    static let text = ink
+    static let mutedText = muted
+    static let accent = brick
+    static let warning = focus
 }

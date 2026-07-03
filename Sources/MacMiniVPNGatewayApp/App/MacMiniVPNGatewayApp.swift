@@ -14,13 +14,13 @@ struct MacMiniVPNGatewayApp: App {
     @StateObject private var store = GatewayStore()
 
     var body: some Scene {
-        WindowGroup("Mac Mini VPN Gateway") {
+        WindowGroup("Mac OS软路由") {
             ContentView(store: store)
                 .frame(minWidth: 820, minHeight: 620)
         }
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Refresh Status") {
+                Button("刷新状态") {
                     store.refreshStatus()
                 }
                 .keyboardShortcut("r", modifiers: [.command])

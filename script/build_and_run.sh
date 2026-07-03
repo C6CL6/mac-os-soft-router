@@ -2,7 +2,7 @@
 set -euo pipefail
 
 MODE="${1:-run}"
-APP_DISPLAY_NAME="Mac Mini VPN Gateway"
+APP_DISPLAY_NAME="Mac OS软路由"
 EXECUTABLE_NAME="MacMiniVPNGatewayApp"
 BUNDLE_ID="com.a-tube.mac-mini-vpn-gateway"
 MIN_SYSTEM_VERSION="14.0"

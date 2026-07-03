@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DISPLAY_NAME="Mac Mini VPN Gateway"
+APP_DISPLAY_NAME="Mac OS软路由"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 BUILD_DIR="${TMPDIR:-/private/tmp}/mac-mini-vpn-gateway-installer-$$"

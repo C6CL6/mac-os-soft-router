@@ -134,4 +134,69 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(snapshot.outboundBytes, 7168)
     }
 
+
+    func testParseARPDevicesDeduplicatesByIPAddress() {
+        let output = """
+        ? (192.168.2.88) at 11:22:33:44:55:66 on en0 ifscope [ethernet]
+        ? (192.168.2.88) at 11:22:33:44:55:66 on en0 ifscope [ethernet]
+        """
+
+        let devices = GatewayService.parseARPDevices(output: output, lanCIDR: "192.168.2.0/24", now: Date(timeIntervalSince1970: 1000))
+
+        XCTAssertEqual(devices.map(\.ipAddress), ["192.168.2.88"])
+    }
+
+    func testParseRoutedClientIPsExtractsLanIPsFromPFState() {
+        let output = """
+        all tcp 172.16.0.2:62000 (192.168.2.88:62000) -> 8.8.8.8:443 ESTABLISHED:ESTABLISHED
+        all udp 172.16.0.2:53000 (192.168.2.91:53000) -> 1.1.1.1:53 MULTIPLE:SINGLE
+        all tcp 10.0.0.2:1111 -> 8.8.4.4:443 ESTABLISHED:ESTABLISHED
+        """
+
+        let routed = GatewayService.parseRoutedClientIPs(output: output, lanCIDR: "192.168.2.0/24")
+
+        XCTAssertEqual(routed, ["192.168.2.88", "192.168.2.91"])
+    }
+
+    func testTrafficSnapshotSubtractsBaselineWithoutNegativeValues() {
+        let current = TrafficSnapshot(inboundBytes: 12_000, outboundBytes: 4_000)
+        let baseline = TrafficSnapshot(inboundBytes: 10_000, outboundBytes: 5_000)
+
+        let delta = current.subtracting(baseline)
+
+        XCTAssertEqual(delta.inboundBytes, 2_000)
+        XCTAssertEqual(delta.outboundBytes, 0)
+    }
+
+    func testRoutedClientIPsFallsBackToPrivilegedPFStateWhenPermissionDenied() {
+        struct DeniedPFRunner: CommandRunning {
+            func run(_ executable: String, arguments: [String]) throws -> CommandResult {
+                CommandResult(exitCode: 1, output: "", errorOutput: "pfctl: /dev/pf: Permission denied")
+            }
+        }
+
+        struct PrivilegedPFRunner: PrivilegedCommandRunning {
+            func runShellCommandAsAdministrator(_ command: String) throws -> CommandResult {
+                XCTAssertTrue(command.contains("/sbin/pfctl"))
+                return CommandResult(
+                    exitCode: 0,
+                    output: "all tcp 172.16.0.2:62000 (192.168.2.88:62000) -> 8.8.8.8:443 ESTABLISHED:ESTABLISHED",
+                    errorOutput: ""
+                )
+            }
+        }
+
+        let service = GatewayService(
+            gatewayPath: "/tmp/gateway",
+            commandRunner: DeniedPFRunner(),
+            privilegedRunner: PrivilegedPFRunner()
+        )
+        let status = GatewayStatus(rawOutput: """
+        LAN CIDR:      192.168.2.0/24
+        PF anchor:     com.apple/vpn-gateway
+        """)
+
+        XCTAssertEqual(service.routedClientIPs(for: status, allowAdministratorPrompt: true), ["192.168.2.88"])
+    }
+
 }

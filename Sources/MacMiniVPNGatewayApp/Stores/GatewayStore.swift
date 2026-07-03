@@ -13,8 +13,12 @@ final class GatewayStore: ObservableObject {
     @Published var status: GatewayStatus = .empty
     @Published var devices: [GatewayDevice] = []
     @Published var blockedIPs: Set<String> = []
+    @Published var routedClientIPs: Set<String> = []
     @Published var trafficSnapshot: TrafficSnapshot = .empty
     @Published var isBusy = false
+
+    private var trafficBaseline: TrafficSnapshot?
+    private var trafficTimer: Timer?
     @Published var lastMessage = "就绪。"
     @Published var lastError: String?
 
@@ -39,10 +43,14 @@ final class GatewayStore: ObservableObject {
         refreshStatus()
     }
 
+    deinit {
+        trafficTimer?.invalidate()
+    }
+
     func refreshStatus() {
         run(label: "刷新状态") {
-            try refreshData()
-            lastMessage = "状态已刷新。"
+            try refreshData(resetTrafficBaseline: true, allowAdministratorPrompt: true)
+            lastMessage = "状态已刷新，流量已清零。"
         }
     }
 
@@ -67,11 +75,23 @@ final class GatewayStore: ObservableObject {
         blockedIPs.contains(device.ipAddress)
     }
 
+    func isRouted(_ device: GatewayDevice) -> Bool {
+        routedClientIPs.contains(device.ipAddress)
+    }
+
+    var routedDevices: [GatewayDevice] {
+        devices.filter { routedClientIPs.contains($0.ipAddress) }
+    }
+
+    var lanOnlyDevices: [GatewayDevice] {
+        devices.filter { !routedClientIPs.contains($0.ipAddress) }
+    }
+
     func setDevice(_ device: GatewayDevice, allowed: Bool) {
         run(label: allowed ? "允许设备" : "阻止设备") {
             let result = try service.setDevice(device.ipAddress, allowed: allowed)
             if result.succeeded {
-                try refreshData()
+                try refreshData(resetTrafficBaseline: false, allowAdministratorPrompt: true)
                 lastMessage = allowed ? "已允许设备：\(device.ipAddress)" : "已阻止设备：\(device.ipAddress)"
             } else {
                 lastError = result.combinedOutput.isEmpty ? "命令退出码：\(result.exitCode)。" : result.combinedOutput
@@ -80,12 +100,49 @@ final class GatewayStore: ObservableObject {
         }
     }
 
-    private func refreshData() throws {
+    private func refreshData(resetTrafficBaseline: Bool, allowAdministratorPrompt: Bool) throws {
         let newStatus = try service.status()
+        let currentTraffic = service.trafficSnapshot(for: newStatus)
+        let routedIPs = service.routedClientIPs(for: newStatus, allowAdministratorPrompt: allowAdministratorPrompt)
+        let mergedDevices = Self.mergeRoutedClients(routedIPs, into: service.approximateDevices(for: newStatus))
+
         status = newStatus
-        devices = service.approximateDevices(for: newStatus)
+        devices = mergedDevices
         blockedIPs = service.blockedIPs()
-        trafficSnapshot = service.trafficSnapshot(for: newStatus)
+        routedClientIPs = routedIPs
+
+        if resetTrafficBaseline || trafficBaseline == nil {
+            trafficBaseline = currentTraffic
+            trafficSnapshot = .empty
+        } else {
+            trafficSnapshot = currentTraffic.subtracting(trafficBaseline ?? .empty)
+        }
+
+        scheduleTrafficUpdates()
+    }
+
+    private func updateTrafficFromBaseline() {
+        guard let baseline = trafficBaseline else {
+            return
+        }
+        trafficSnapshot = service.trafficSnapshot(for: status).subtracting(baseline)
+    }
+
+    private func scheduleTrafficUpdates() {
+        trafficTimer?.invalidate()
+        trafficTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.updateTrafficFromBaseline()
+            }
+        }
+    }
+
+    private static func mergeRoutedClients(_ routedIPs: Set<String>, into devices: [GatewayDevice], now: Date = Date()) -> [GatewayDevice] {
+        var devicesByIP = Dictionary(uniqueKeysWithValues: devices.map { ($0.ipAddress, $0) })
+        for ip in routedIPs where devicesByIP[ip] == nil {
+            devicesByIP[ip] = GatewayDevice(id: ip, ipAddress: ip, macAddress: nil, firstSeen: now, lastSeen: now)
+        }
+        return devicesByIP.values.sorted { $0.ipAddress.localizedStandardCompare($1.ipAddress) == .orderedAscending }
     }
 
     private func run(label: String, operation: () throws -> Void) {
@@ -112,7 +169,7 @@ final class GatewayStore: ObservableObject {
         run(label: script.displayName) {
             let result = try service.runPrivileged(script)
             if result.succeeded {
-                try refreshData()
+                try refreshData(resetTrafficBaseline: script == .start, allowAdministratorPrompt: true)
                 lastMessage = successMessage
             } else {
                 lastError = result.combinedOutput.isEmpty ? "命令退出码：\(result.exitCode)。" : result.combinedOutput

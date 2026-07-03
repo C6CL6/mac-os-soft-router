@@ -57,22 +57,24 @@ struct GatewayService {
     static func parseARPDevices(output: String, lanCIDR: String, now: Date = Date()) -> [GatewayDevice] {
         let prefix = ipv4Prefix(from: lanCIDR)
 
-        return output
-            .components(separatedBy: .newlines)
-            .compactMap { line -> GatewayDevice? in
-                guard let ipRangeStart = line.range(of: "(")?.upperBound,
-                      let ipRangeEnd = line[ipRangeStart...].range(of: ")")?.lowerBound else {
-                    return nil
-                }
+        var devicesByIP: [String: GatewayDevice] = [:]
 
-                let ip = String(line[ipRangeStart..<ipRangeEnd])
-                guard prefix.isEmpty || ip.hasPrefix(prefix) else {
-                    return nil
-                }
-
-                let mac = line.components(separatedBy: " at ").dropFirst().first?.components(separatedBy: " ").first
-                return GatewayDevice(id: ip, ipAddress: ip, macAddress: mac, firstSeen: now, lastSeen: now)
+        for line in output.components(separatedBy: .newlines) {
+            guard let ipRangeStart = line.range(of: "(")?.upperBound,
+                  let ipRangeEnd = line[ipRangeStart...].range(of: ")")?.lowerBound else {
+                continue
             }
+
+            let ip = String(line[ipRangeStart..<ipRangeEnd])
+            guard prefix.isEmpty || ip.hasPrefix(prefix) else {
+                continue
+            }
+
+            let mac = line.components(separatedBy: " at ").dropFirst().first?.components(separatedBy: " ").first
+            devicesByIP[ip] = GatewayDevice(id: ip, ipAddress: ip, macAddress: mac, firstSeen: now, lastSeen: now)
+        }
+
+        return devicesByIP.values
             .sorted { $0.ipAddress.localizedStandardCompare($1.ipAddress) == .orderedAscending }
     }
 
@@ -86,6 +88,42 @@ struct GatewayService {
         return parts.joined(separator: ".") + "."
     }
 
+
+
+    func routedClientIPs(for status: GatewayStatus, allowAdministratorPrompt: Bool = false) -> Set<String> {
+        guard let pfAnchor = status.pfAnchor, let lanCIDR = status.lanCIDR else {
+            return []
+        }
+
+        if let result = try? commandRunner.run("/sbin/pfctl", arguments: ["-a", pfAnchor, "-s", "state"]), result.succeeded {
+            return Set(Self.parseRoutedClientIPs(output: result.combinedOutput, lanCIDR: lanCIDR))
+        }
+
+        guard allowAdministratorPrompt else {
+            return []
+        }
+
+        let command = "/sbin/pfctl -a \(PrivilegedCommandRunner.shellQuoted(pfAnchor)) -s state"
+        guard let result = try? privilegedRunner.runShellCommandAsAdministrator(command), result.succeeded else {
+            return []
+        }
+
+        return Set(Self.parseRoutedClientIPs(output: result.combinedOutput, lanCIDR: lanCIDR))
+    }
+
+    static func parseRoutedClientIPs(output: String, lanCIDR: String) -> [String] {
+        let prefix = ipv4Prefix(from: lanCIDR)
+        var routed: Set<String> = []
+
+        for token in output.split(whereSeparator: { !(($0 >= "0" && $0 <= "9") || $0 == ".") }) {
+            let candidate = String(token)
+            if isValidIPv4(candidate), prefix.isEmpty || candidate.hasPrefix(prefix) {
+                routed.insert(candidate)
+            }
+        }
+
+        return routed.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
 
     func blockedClientsPath() -> String {
         URL(fileURLWithPath: gatewayPath)
