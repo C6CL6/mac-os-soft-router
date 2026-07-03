@@ -16,7 +16,15 @@ final class GatewayStore: ObservableObject {
     @Published var lastError: String?
 
     init() {
-        self.gatewayPath = UserDefaults.standard.string(forKey: gatewayPathKey) ?? GatewayService.defaultGatewayPath()
+        let savedPath = UserDefaults.standard.string(forKey: gatewayPathKey)
+        let defaultPath = GatewayService.defaultGatewayPath()
+        if defaultPath == GatewayService.installedGatewayPath,
+           savedPath == nil || savedPath == GatewayService.localGatewayPath {
+            self.gatewayPath = defaultPath
+            UserDefaults.standard.set(defaultPath, forKey: gatewayPathKey)
+        } else {
+            self.gatewayPath = savedPath ?? defaultPath
+        }
     }
 
     var service: GatewayService {

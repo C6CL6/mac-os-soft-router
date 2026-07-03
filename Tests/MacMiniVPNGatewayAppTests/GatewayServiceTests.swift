@@ -2,10 +2,11 @@ import XCTest
 @testable import MacMiniVPNGatewayApp
 
 final class GatewayServiceTests: XCTestCase {
-    func testDefaultGatewayPathFallsBackToCurrentRuntimeDirectory() {
+    func testDefaultGatewayPathResolvesToAnExistingRuntimeDirectory() {
+        let path = GatewayService.defaultGatewayPath()
         XCTAssertEqual(
-            GatewayService.defaultGatewayPath(),
-            "/Volumes/长城/codex练习/mac-mini-anycast-gateway"
+            FileManager.default.fileExists(atPath: path),
+            true
         )
     }
 
@@ -13,6 +14,13 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(
             GatewayService.installedGatewayPath,
             "/Library/Application Support/Mac Mini VPN Gateway/runtime"
+        )
+    }
+
+    func testLocalGatewayPathUsesCurrentRuntimeDirectory() {
+        XCTAssertEqual(
+            GatewayService.localGatewayPath,
+            "/Volumes/长城/codex练习/mac-mini-anycast-gateway"
         )
     }
 
