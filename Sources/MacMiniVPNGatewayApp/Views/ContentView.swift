@@ -168,7 +168,7 @@ struct ContentView: View {
             StatusCard(title: "内网网段", value: store.status.lanCIDR, systemImage: "number", accent: DashboardPalette.snakeBody)
             StatusCard(title: "VPN 出口", value: store.status.vpnInterface, systemImage: "lock.shield", accent: DashboardPalette.accent)
             StatusCard(title: "IPv4 转发", value: forwardingText, systemImage: "arrow.triangle.branch", accent: store.status.ipv4Forwarding == "1" ? DashboardPalette.snakeHead : DashboardPalette.food)
-            StatusCard(title: "PF 锚点", value: store.status.pfAnchor, systemImage: "firewall", accent: DashboardPalette.warning)
+            StatusCard(title: "防火墙规则组", value: store.status.pfAnchor, systemImage: "firewall", accent: DashboardPalette.warning)
         }
     }
 
@@ -257,6 +257,17 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("备注")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                TextField("设备名称", text: Binding(
+                    get: { store.deviceNote(for: device) },
+                    set: { store.setDeviceNote($0, for: device) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 170)
+            }
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
                 Text(store.isBlocked(device) ? "已阻止" : (store.isRouted(device) ? "经过网关" : "未确认"))
@@ -283,7 +294,7 @@ struct ContentView: View {
     private var operationsPage: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionTitle("操作", subtitle: "启动、停止和开机自启需要管理员授权。")
-            operationsButtons
+            operationsButtons(includeStartupControls: true)
             commandMessage
             pathPanel
         }
@@ -300,47 +311,84 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("常用操作")
                 .font(.headline)
-            operationsButtons
+            operationsButtons(includeStartupControls: false)
             commandMessage
         }
     }
 
-    private var operationsButtons: some View {
-        HStack(spacing: 10) {
-            Button {
-                store.refreshStatus()
-            } label: {
-                Label("刷新状态", systemImage: "arrow.clockwise")
+    private func operationsButtons(includeStartupControls: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            operationPanel(title: "网关控制", subtitle: "刷新当前状态，或启动 / 停止软路由。") {
+                HStack(spacing: 10) {
+                    Button {
+                        store.refreshStatus()
+                    } label: {
+                        Label("刷新状态", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        store.startGateway()
+                    } label: {
+                        Label("启动网关", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(DashboardPalette.green)
+
+                    Button(role: .destructive) {
+                        store.stopGateway()
+                    } label: {
+                        Label("停止网关", systemImage: "stop.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(DashboardPalette.brick)
+                }
             }
 
-            Button {
-                store.startGateway()
-            } label: {
-                Label("启动网关", systemImage: "play.fill")
-            }
+            if includeStartupControls {
+                operationPanel(title: "开机自启", subtitle: "把网关服务安装到系统启动项，或从启动项移除。") {
+                    HStack(spacing: 10) {
+                        Button {
+                            store.installLaunchd()
+                        } label: {
+                            Label("安装开机自启", systemImage: "bolt.badge.automatic")
+                        }
+                        .buttonStyle(.bordered)
 
-            Button(role: .destructive) {
-                store.stopGateway()
-            } label: {
-                Label("停止网关", systemImage: "stop.fill")
-            }
-
-            Divider()
-                .frame(height: 22)
-
-            Button {
-                store.installLaunchd()
-            } label: {
-                Label("安装开机自启", systemImage: "bolt.badge.automatic")
-            }
-
-            Button(role: .destructive) {
-                store.uninstallLaunchd()
-            } label: {
-                Label("卸载开机自启", systemImage: "xmark.circle")
+                        Button(role: .destructive) {
+                            store.uninstallLaunchd()
+                        } label: {
+                            Label("卸载开机自启", systemImage: "xmark.circle")
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(DashboardPalette.brick)
+                    }
+                }
             }
         }
         .disabled(store.isBusy)
+    }
+
+    private func operationPanel<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(DashboardPalette.text)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(DashboardPalette.mutedText)
+            }
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(DashboardPalette.surface.opacity(0.82))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(DashboardPalette.line.opacity(0.32), lineWidth: 1)
+        )
     }
 
     private var commandMessage: some View {

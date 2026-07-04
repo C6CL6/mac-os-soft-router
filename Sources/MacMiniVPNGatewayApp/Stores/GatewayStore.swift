@@ -15,6 +15,7 @@ final class GatewayStore: ObservableObject {
     @Published var blockedIPs: Set<String> = []
     @Published var routedClientIPs: Set<String> = []
     @Published var trafficSnapshot: TrafficSnapshot = .empty
+    @Published private(set) var deviceNotes: [String: String] = DeviceNotes.load()
     @Published var isBusy = false
 
     private var trafficBaseline: TrafficSnapshot?
@@ -79,6 +80,17 @@ final class GatewayStore: ObservableObject {
         routedClientIPs.contains(device.ipAddress)
     }
 
+    func deviceNote(for device: GatewayDevice) -> String {
+        DeviceNotes.note(for: device, in: deviceNotes)
+    }
+
+    func setDeviceNote(_ note: String, for device: GatewayDevice) {
+        var updated = deviceNotes
+        DeviceNotes.set(note, for: device, in: &updated)
+        deviceNotes = updated
+        DeviceNotes.save(updated)
+    }
+
     var routedDevices: [GatewayDevice] {
         devices.filter { routedClientIPs.contains($0.ipAddress) }
     }
@@ -105,6 +117,13 @@ final class GatewayStore: ObservableObject {
         let currentTraffic = service.trafficSnapshot(for: newStatus)
         let routedIPs = service.routedClientIPs(for: newStatus, allowAdministratorPrompt: allowAdministratorPrompt)
         let mergedDevices = Self.mergeRoutedClients(routedIPs, into: service.approximateDevices(for: newStatus))
+
+        var updatedNotes = deviceNotes
+        DeviceNotes.migrateTemporaryIPNotes(for: mergedDevices, in: &updatedNotes)
+        if updatedNotes != deviceNotes {
+            deviceNotes = updatedNotes
+            DeviceNotes.save(updatedNotes)
+        }
 
         status = newStatus
         devices = mergedDevices

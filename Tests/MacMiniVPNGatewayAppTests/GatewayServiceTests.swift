@@ -199,4 +199,70 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(service.routedClientIPs(for: status, allowAdministratorPrompt: true), ["192.168.2.88"])
     }
 
+
+    func testDeviceNoteUsesMACWhenAvailable() {
+        let device = GatewayDevice(
+            id: "192.168.2.88",
+            ipAddress: "192.168.2.88",
+            macAddress: "AA:BB:CC:DD:EE:FF",
+            firstSeen: Date(timeIntervalSince1970: 1),
+            lastSeen: Date(timeIntervalSince1970: 1)
+        )
+        var notes: [String: String] = [:]
+
+        DeviceNotes.set("Apple TV", for: device, in: &notes)
+
+        XCTAssertEqual(notes, ["mac:aa:bb:cc:dd:ee:ff": "Apple TV"])
+        XCTAssertEqual(DeviceNotes.note(for: device, in: notes), "Apple TV")
+    }
+
+    func testDeviceNoteUsesTemporaryIPWhenMACIsMissing() {
+        let device = GatewayDevice(
+            id: "192.168.2.88",
+            ipAddress: "192.168.2.88",
+            macAddress: nil,
+            firstSeen: Date(timeIntervalSince1970: 1),
+            lastSeen: Date(timeIntervalSince1970: 1)
+        )
+        var notes: [String: String] = [:]
+
+        DeviceNotes.set("手机", for: device, in: &notes)
+
+        XCTAssertEqual(notes, ["ip:192.168.2.88": "手机"])
+        XCTAssertEqual(DeviceNotes.note(for: device, in: notes), "手机")
+    }
+
+    func testDeviceNoteMigratesTemporaryIPNoteToMACWithoutOverwritingExistingMACNote() {
+        let device = GatewayDevice(
+            id: "192.168.2.88",
+            ipAddress: "192.168.2.88",
+            macAddress: "AA:BB:CC:DD:EE:FF",
+            firstSeen: Date(timeIntervalSince1970: 1),
+            lastSeen: Date(timeIntervalSince1970: 1)
+        )
+        var notes = [
+            "ip:192.168.2.88": "临时名字",
+            "mac:aa:bb:cc:dd:ee:ff": "正式名字"
+        ]
+
+        DeviceNotes.migrateTemporaryIPNotes(for: [device], in: &notes)
+
+        XCTAssertEqual(notes, ["mac:aa:bb:cc:dd:ee:ff": "正式名字"])
+    }
+
+    func testClearingDeviceNoteRemovesStoredValue() {
+        let device = GatewayDevice(
+            id: "192.168.2.88",
+            ipAddress: "192.168.2.88",
+            macAddress: "AA:BB:CC:DD:EE:FF",
+            firstSeen: Date(timeIntervalSince1970: 1),
+            lastSeen: Date(timeIntervalSince1970: 1)
+        )
+        var notes = ["mac:aa:bb:cc:dd:ee:ff": "Apple TV"]
+
+        DeviceNotes.set("   ", for: device, in: &notes)
+
+        XCTAssertTrue(notes.isEmpty)
+    }
+
 }
