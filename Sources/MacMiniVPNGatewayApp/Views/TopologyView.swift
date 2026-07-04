@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TopologyView: View {
     @ObservedObject var store: GatewayStore
+    @State private var isShowingUnconfirmedDevices = false
 
     private var topologyPath: TopologyPath {
         TopologyPath(status: store.status, homeGatewayIP: store.homeGatewayIP)
@@ -40,22 +41,22 @@ struct TopologyView: View {
 
     private var hopByHopDiagram: some View {
         ScrollView(.horizontal) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 6) {
                 deviceColumn
 
-                hopLink(status: aggregateDeviceStatus, label: "设备接入")
-                    .frame(width: 130)
+                hopLink(status: aggregateDeviceStatus, label: "接入")
+                    .frame(width: 46)
 
                 ForEach(Array(topologyPath.hops.enumerated()), id: \.element.id) { index, hop in
                     hopNode(hop)
                     if index < topologyPath.links.count {
                         hopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
-                            .frame(width: 135)
+                            .frame(width: 50)
                     }
                 }
             }
-            .padding(18)
-            .frame(minHeight: 350, alignment: .center)
+            .padding(10)
+            .frame(minHeight: 225, alignment: .center)
         }
         .background(dashboardCardBackground(strength: 0.78))
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -66,55 +67,114 @@ struct TopologyView: View {
     }
 
     private var deviceColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("内网设备")
-                .font(.headline)
+                .font(.subheadline)
+                .fontWeight(.semibold)
                 .foregroundStyle(DashboardPalette.text)
 
             if store.devices.isEmpty {
                 emptyDeviceNode
             } else {
-                ForEach(store.devices) { device in
+                ForEach(priorityDevices.prefix(6)) { device in
                     deviceNode(device)
+                }
+                if priorityDevices.count > 6 {
+                    Text("另有 \(priorityDevices.count - 6) 台重点设备")
+                        .font(.caption2)
+                        .foregroundStyle(DashboardPalette.mutedText)
+                }
+                if !unconfirmedDevices.isEmpty {
+                    unconfirmedGroupNode
                 }
             }
         }
-        .frame(width: 260, alignment: .leading)
+        .frame(width: 118, alignment: .leading)
     }
 
     private var emptyDeviceNode: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Label("暂无设备", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
-                .font(.headline)
-            Text("刷新后显示 ARP / pf state 中识别到的设备")
                 .font(.caption)
+            Text("刷新后显示")
+                .font(.caption2)
                 .foregroundStyle(.secondary)
         }
-        .padding(12)
+        .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DashboardPalette.surface.opacity(0.88))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    private var unconfirmedGroupNode: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(color(for: .unconfirmed))
+                .frame(width: 7, height: 7)
+            Text("未确认设备 \(unconfirmedDevices.count) 台")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "info.circle")
+                .font(.caption2)
+                .foregroundStyle(color(for: .unconfirmed))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(DashboardPalette.surface.opacity(0.88))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(color(for: .unconfirmed).opacity(0.38), lineWidth: 1)
+        )
+        .onHover { isHovering in
+            isShowingUnconfirmedDevices = isHovering
+        }
+        .popover(isPresented: $isShowingUnconfirmedDevices, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("未确认设备")
+                    .font(.headline)
+                ForEach(unconfirmedDevices.prefix(20)) { device in
+                    Text(compactDeviceLabel(for: device))
+                        .font(.caption)
+                        .lineLimit(1)
+                }
+                if unconfirmedDevices.count > 20 {
+                    Text("另有 \(unconfirmedDevices.count - 20) 台")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(12)
+            .frame(width: 220, alignment: .leading)
+        }
+    }
+
     private func deviceNode(_ device: GatewayDevice) -> some View {
         let status = TopologyDevicePresentation.linkStatus(isRouted: store.isRouted(device), isBlocked: store.isBlocked(device))
-        return HStack(spacing: 10) {
-            Image(systemName: store.isRouted(device) ? "network" : "display")
-                .foregroundStyle(color(for: status))
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(TopologyDevicePresentation.displayName(for: device, note: store.deviceNote(for: device)))
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(device.macAddress.map { "\(device.ipAddress) / \($0)" } ?? "\(device.ipAddress) / MAC 未知")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        return HStack(spacing: 7) {
+            Circle()
+                .fill(color(for: status))
+                .frame(width: 7, height: 7)
+            Text(compactDeviceLabel(for: device))
+                .font(.caption)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+            if status == .blocked {
+                Image(systemName: "nosign")
+                    .font(.caption2)
+                    .foregroundStyle(color(for: status))
+            } else if status == .active {
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(color(for: status))
             }
-            Spacer()
-            statusBadge(status)
         }
-        .padding(10)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
         .background(DashboardPalette.surface.opacity(0.88))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
@@ -124,23 +184,26 @@ struct TopologyView: View {
     }
 
     private func hopNode(_ hop: TopologyHop) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 5) {
             Image(systemName: icon(for: hop.kind))
-                .font(.title2)
+                .font(.body)
                 .foregroundStyle(color(for: hop.status))
             Text(hop.title)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-            Text(hop.subtitle)
                 .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .fontWeight(.semibold)
                 .multilineTextAlignment(.center)
-            statusBadge(hop.status)
+                .lineLimit(3)
+                .minimumScaleFactor(0.82)
+            Text(hop.subtitle)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
+            statusBadge(statusTitle: compactTitle(for: hop.status), status: hop.status)
         }
-        .padding(14)
-        .frame(width: 175, height: 145)
+        .padding(7)
+        .frame(width: 92, height: 108)
         .background(DashboardPalette.surface.opacity(0.9))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
@@ -150,7 +213,7 @@ struct TopologyView: View {
     }
 
     private func hopLink(status: TopologyLinkStatus, label: String) -> some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 5) {
             TimelineView(.animation) { timeline in
                 GeometryReader { proxy in
                     let width = proxy.size.width
@@ -183,14 +246,14 @@ struct TopologyView: View {
                     }
                 }
             }
-            .frame(height: 20)
+            .frame(height: 16)
 
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(DashboardPalette.mutedText)
-                .lineLimit(2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
                 .multilineTextAlignment(.center)
-            statusBadge(status)
         }
     }
 
@@ -202,6 +265,19 @@ struct TopologyView: View {
             statusPill(title: "Blocked：已阻止", status: .blocked)
         }
         .padding(.top, 2)
+    }
+
+    private var priorityDevices: [GatewayDevice] {
+        store.devices.filter { store.isRouted($0) || store.isBlocked($0) }
+    }
+
+    private var unconfirmedDevices: [GatewayDevice] {
+        store.devices.filter { !store.isRouted($0) && !store.isBlocked($0) }
+    }
+
+    private func compactDeviceLabel(for device: GatewayDevice) -> String {
+        let note = store.deviceNote(for: device).trimmingCharacters(in: .whitespacesAndNewlines)
+        return note.isEmpty ? device.ipAddress : note
     }
 
     private func shouldAnimate(_ status: TopologyLinkStatus) -> Bool {
@@ -235,14 +311,31 @@ struct TopologyView: View {
     }
 
     private func statusBadge(_ status: TopologyLinkStatus) -> some View {
-        Text(status.title)
+        statusBadge(statusTitle: status.title, status: status)
+    }
+
+    private func statusBadge(statusTitle: String, status: TopologyLinkStatus) -> some View {
+        Text(statusTitle)
             .font(.caption2)
             .fontWeight(.bold)
             .foregroundStyle(color(for: status))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
             .background(color(for: status).opacity(0.12))
             .clipShape(Capsule())
+    }
+
+    private func compactTitle(for status: TopologyLinkStatus) -> String {
+        switch status {
+        case .active:
+            return "连通"
+        case .unconfirmed:
+            return "未确认"
+        case .inactive:
+            return "未通"
+        case .blocked:
+            return "阻止"
+        }
     }
 
     private func icon(for kind: TopologyHopKind) -> String {
