@@ -87,14 +87,32 @@ struct DiagnosticService {
         guard exitCode == 0 else {
             return IPv6RiskResult(hasDefaultRoute: false, status: .unknown, message: "无法检查 IPv6 默认路由。")
         }
-        let hasDefault = output.components(separatedBy: .newlines).contains { line in
+
+        let defaultInterfaces = output.components(separatedBy: .newlines).compactMap { line -> String? in
             let parts = line.split { $0 == " " || $0 == "\t" }.map(String.init)
-            return parts.first == "default"
+            guard parts.first == "default" else {
+                return nil
+            }
+            return parts.last
         }
-        if hasDefault {
-            return IPv6RiskResult(hasDefaultRoute: true, status: .warning, message: "检测到 IPv6 默认路由，可能存在 IPv6 绕过软路由风险。")
+
+        guard !defaultInterfaces.isEmpty else {
+            return IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由。")
         }
-        return IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由。")
+
+        let riskyInterfaces = defaultInterfaces.filter { interface in
+            !interface.hasPrefix("utun") && interface != "lo0" && !interface.hasPrefix("awdl") && !interface.hasPrefix("llw")
+        }
+
+        if riskyInterfaces.isEmpty {
+            return IPv6RiskResult(hasDefaultRoute: true, status: .ok, message: "仅检测到 VPN 隧道上的 IPv6 默认路由，通常不是家庭路由器 IPv6 绕路。")
+        }
+
+        return IPv6RiskResult(
+            hasDefaultRoute: true,
+            status: .warning,
+            message: "检测到 \(riskyInterfaces.joined(separator: ", ")) 上的 IPv6 默认路由，可能存在绕过 IPv4 软路由的潜在风险。"
+        )
     }
 
     private func downloadSpeed(url: URL) async -> DownloadSpeedResult {

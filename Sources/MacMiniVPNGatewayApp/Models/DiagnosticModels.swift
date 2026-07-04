@@ -11,7 +11,7 @@ enum DiagnosticStatus: String, Equatable {
         case .ok:
             return "正常"
         case .warning:
-            return "部分异常"
+            return "需关注"
         case .failed:
             return "无法判断"
         case .unknown:
@@ -126,7 +126,7 @@ struct DiagnosticRun: Equatable {
         if status.health == .inactive {
             return .failed
         }
-        let checks = latencyResults.map(\.status) + dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, uploadResult?.status ?? .unknown, ipv6Risk.status]
+        let checks = latencyResults.map(\.status) + dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, uploadResult?.status ?? .unknown]
         if checks.contains(.failed) {
             return .failed
         }
@@ -137,7 +137,16 @@ struct DiagnosticRun: Equatable {
     }
 
     var summaryTitle: String {
-        overallStatus.title
+        switch overallStatus {
+        case .ok:
+            return "状态正常"
+        case .warning:
+            return "可用但需关注"
+        case .failed:
+            return "无法完成诊断"
+        case .unknown:
+            return "尚未检测"
+        }
     }
 
     var summaryMessage: String {
@@ -145,7 +154,7 @@ struct DiagnosticRun: Equatable {
         case .ok:
             return "VPN、转发、DNS、延迟、下载和上传测速基本可用。"
         case .warning:
-            return "部分检查需要关注，请查看下方异常项。"
+            return "核心链路可用，但有检查项需要关注，请查看下方结果。"
         case .failed:
             return "无法完整判断网络质量，可能存在关键链路异常或测速目标不可用。"
         case .unknown:

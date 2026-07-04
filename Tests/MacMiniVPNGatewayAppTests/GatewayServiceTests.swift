@@ -499,7 +499,7 @@ final class GatewayServiceTests: XCTestCase {
 
         XCTAssertTrue(result.hasDefaultRoute)
         XCTAssertEqual(result.status, .warning)
-        XCTAssertTrue(result.message.contains("IPv6"))
+        XCTAssertTrue(result.message.contains("en0"))
     }
 
     func testParseIPv6DefaultRouteMarksNoRiskWhenMissing() {
@@ -507,6 +507,21 @@ final class GatewayServiceTests: XCTestCase {
 
         XCTAssertFalse(result.hasDefaultRoute)
         XCTAssertEqual(result.status, .ok)
+    }
+
+    func testParseIPv6DefaultRouteTreatsVPNOnlyRouteAsLowRisk() {
+        let output = """
+        Routing tables
+        Internet6:
+        Destination                             Gateway                         Flags               Netif Expire
+        default                                 fe80::%utun4                    UGcIg                 utun4
+        """
+
+        let result = DiagnosticService.parseIPv6DefaultRoute(output: output, exitCode: 0)
+
+        XCTAssertTrue(result.hasDefaultRoute)
+        XCTAssertEqual(result.status, .ok)
+        XCTAssertTrue(result.message.contains("VPN"))
     }
 
     func testDownloadSpeedMbpsCalculation() {
@@ -539,10 +554,10 @@ final class GatewayServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(run.overallStatus, .ok)
-        XCTAssertEqual(run.summaryTitle, "正常")
+        XCTAssertEqual(run.summaryTitle, "状态正常")
     }
 
-    func testDiagnosticRunSummaryReportsPartialIssueForIPv6Risk() {
+    func testDiagnosticRunSummaryKeepsIPv6RiskSeparateFromOverallStatus() {
         let run = DiagnosticRun(
             status: GatewayStatus(rawOutput: """
             LAN interface: en0
@@ -551,15 +566,16 @@ final class GatewayServiceTests: XCTestCase {
                interface: utun4
             net.inet.ip.forwarding: 1
             """),
-            latencyResults: [],
-            dnsResults: [],
-            downloadResult: nil,
+            latencyResults: [LatencyResult(target: "1.1.1.1", averageLatencyMs: 20, packetLossPercent: 0, status: .ok, rawOutput: "")],
+            dnsResults: [DNSResult(domain: "apple.com", resolvedAddress: "17.253.144.10", elapsedMs: 40, status: .ok, rawOutput: "")],
+            downloadResult: DownloadSpeedResult(url: URL(string: "https://example.com/test.bin")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
+            uploadResult: UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
             ipv6Risk: IPv6RiskResult(hasDefaultRoute: true, status: .warning, message: "可能存在 IPv6 绕过软路由风险"),
             detailedOutput: ""
         )
 
-        XCTAssertEqual(run.overallStatus, .warning)
-        XCTAssertEqual(run.summaryTitle, "部分异常")
+        XCTAssertEqual(run.overallStatus, .ok)
+        XCTAssertEqual(run.summaryTitle, "状态正常")
     }
 
 
@@ -594,7 +610,7 @@ final class GatewayServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(run.overallStatus, .failed)
-        XCTAssertEqual(run.summaryTitle, "无法判断")
+        XCTAssertEqual(run.summaryTitle, "无法完成诊断")
     }
 
 

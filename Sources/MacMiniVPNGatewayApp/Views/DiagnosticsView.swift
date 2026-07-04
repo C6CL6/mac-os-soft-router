@@ -12,6 +12,7 @@ struct DiagnosticsView: View {
             if let run = store.diagnosticRun {
                 summaryPanel(run)
                 diagnosticsGrid(run)
+                potentialRiskPanel(run)
                 DisclosureGroup("详细输出", isExpanded: $showDetails) {
                     Text(run.detailedOutput.isEmpty ? "暂无详细输出。" : run.detailedOutput)
                         .font(.system(.body, design: .monospaced))
@@ -105,11 +106,39 @@ struct DiagnosticsView: View {
             }
             if let download = run.downloadResult {
                 resultCard(title: "下载测速", value: download.speedText, subtitle: download.message, status: download.status, icon: "arrow.down.circle")
+            } else {
+                resultCard(title: "下载测速", value: "未检测", subtitle: "本次诊断没有返回下载测速结果。", status: .unknown, icon: "arrow.down.circle")
             }
             if let upload = run.uploadResult {
                 resultCard(title: "上传测速", value: upload.speedText, subtitle: upload.message, status: upload.status, icon: "arrow.up.circle")
+            } else {
+                resultCard(title: "上传测速", value: "未检测", subtitle: "本次诊断没有返回上传测速结果。", status: .unknown, icon: "arrow.up.circle")
             }
-            resultCard(title: "IPv6 绕路", value: run.ipv6Risk.hasDefaultRoute ? "有风险" : "未发现", subtitle: run.ipv6Risk.message, status: run.ipv6Risk.status, icon: "point.3.filled.connected.trianglepath.dotted")
+        }
+    }
+
+    private func potentialRiskPanel(_ run: DiagnosticRun) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("潜在风险", systemImage: "exclamationmark.triangle")
+                    .font(.headline)
+                Spacer()
+                Text(run.ipv6Risk.status.title)
+                    .font(.caption2)
+                    .fontWeight(.bold)
+                    .foregroundStyle(color(for: run.ipv6Risk.status))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(color(for: run.ipv6Risk.status).opacity(0.12))
+                    .clipShape(Capsule())
+            }
+            resultCard(
+                title: "IPv6 绕路风险",
+                value: run.ipv6Risk.status == .warning ? "需要关注" : "未发现",
+                subtitle: run.ipv6Risk.message,
+                status: run.ipv6Risk.status,
+                icon: "point.3.filled.connected.trianglepath.dotted"
+            )
         }
     }
 
