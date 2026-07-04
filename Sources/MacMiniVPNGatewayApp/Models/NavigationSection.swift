@@ -2,6 +2,7 @@ import Foundation
 
 enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard
+    case topology
     case devices
     case operations
     case logs
@@ -14,6 +15,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard:
             return "仪表盘"
+        case .topology:
+            return "拓扑图"
         case .devices:
             return "设备"
         case .operations:
@@ -27,6 +30,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard:
             return "网关总览"
+        case .topology:
+            return "链路状态"
         case .devices:
             return "近似活跃"
         case .operations:
@@ -40,6 +45,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard:
             return "gauge.with.dots.needle.67percent"
+        case .topology:
+            return "point.3.connected.trianglepath.dotted"
         case .devices:
             return "desktopcomputer.and.macbook"
         case .operations:

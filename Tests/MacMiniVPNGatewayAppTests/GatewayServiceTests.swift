@@ -265,4 +265,57 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertTrue(notes.isEmpty)
     }
 
+
+    func testNavigationIncludesTopologySection() {
+        XCTAssertTrue(NavigationSection.allCases.contains(.topology))
+        XCTAssertEqual(NavigationSection.topology.title, "拓扑图")
+    }
+
+    func testTopologyDeviceDisplayNamePrefersNoteThenIP() {
+        let device = GatewayDevice(
+            id: "192.168.2.88",
+            ipAddress: "192.168.2.88",
+            macAddress: "aa:bb:cc:dd:ee:ff",
+            firstSeen: Date(timeIntervalSince1970: 1),
+            lastSeen: Date(timeIntervalSince1970: 1)
+        )
+
+        XCTAssertEqual(TopologyDevicePresentation.displayName(for: device, note: "Apple TV"), "Apple TV")
+        XCTAssertEqual(TopologyDevicePresentation.displayName(for: device, note: ""), "192.168.2.88")
+    }
+
+    func testTopologyDeviceLinkStatusMapping() {
+        XCTAssertEqual(TopologyDevicePresentation.linkStatus(isRouted: true, isBlocked: false), .active)
+        XCTAssertEqual(TopologyDevicePresentation.linkStatus(isRouted: false, isBlocked: false), .unconfirmed)
+        XCTAssertEqual(TopologyDevicePresentation.linkStatus(isRouted: true, isBlocked: true), .blocked)
+    }
+
+    func testTopologyGatewayLinksMapVPNAndForwardingState() {
+        let activeStatus = GatewayStatus(rawOutput: """
+        == Config ==
+        LAN interface: en0
+        LAN IP:        192.168.2.66
+
+        == VPN route for 8.8.8.8 ==
+           interface: utun4
+
+        == IPv4 forwarding ==
+        net.inet.ip.forwarding: 1
+        """)
+        let inactiveStatus = GatewayStatus(rawOutput: """
+        == VPN route for 8.8.8.8 ==
+           interface: en0
+
+        == IPv4 forwarding ==
+        net.inet.ip.forwarding: 0
+        """)
+
+        XCTAssertEqual(TopologyGatewayLinks(status: activeStatus).vpn, .active)
+        XCTAssertEqual(TopologyGatewayLinks(status: activeStatus).forwarding, .active)
+        XCTAssertEqual(TopologyGatewayLinks(status: activeStatus).internet, .active)
+        XCTAssertEqual(TopologyGatewayLinks(status: inactiveStatus).vpn, .inactive)
+        XCTAssertEqual(TopologyGatewayLinks(status: inactiveStatus).forwarding, .inactive)
+        XCTAssertEqual(TopologyGatewayLinks(status: inactiveStatus).internet, .inactive)
+    }
+
 }

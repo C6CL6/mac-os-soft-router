@@ -35,6 +35,8 @@ struct ContentView: View {
                     switch selection ?? .dashboard {
                     case .dashboard:
                         dashboardPage
+                    case .topology:
+                        TopologyView(store: store)
                     case .devices:
                         devicesPage
                     case .operations:
