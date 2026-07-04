@@ -103,6 +103,10 @@ struct GatewayService {
             return Set(Self.parseRoutedClientIPs(output: result.combinedOutput, lanCIDR: lanCIDR))
         }
 
+        if let cached = cachedRoutedClientIPs(for: status) {
+            return cached
+        }
+
         guard allowAdministratorPrompt else {
             return nil
         }
@@ -127,6 +131,28 @@ struct GatewayService {
         }
 
         return routed.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    func routedClientsCachePath() -> String {
+        URL(fileURLWithPath: gatewayPath)
+            .appendingPathComponent("routed_clients.state")
+            .path
+    }
+
+    func cachedRoutedClientIPs(for status: GatewayStatus, now: Date = Date()) -> Set<String>? {
+        guard let lanCIDR = status.lanCIDR else {
+            return []
+        }
+
+        let path = routedClientsCachePath()
+        guard let attributes = try? fileManager.attributesOfItem(atPath: path),
+              let modified = attributes[.modificationDate] as? Date,
+              now.timeIntervalSince(modified) <= 15,
+              let content = try? String(contentsOfFile: path) else {
+            return nil
+        }
+
+        return Set(Self.parseRoutedClientIPs(output: content, lanCIDR: lanCIDR))
     }
 
     func blockedClientsPath() -> String {

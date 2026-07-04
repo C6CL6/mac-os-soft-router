@@ -20,6 +20,14 @@ enum DiagnosticStatus: String, Equatable {
     }
 }
 
+enum DiagnosticUpdate: Equatable {
+    case latency(LatencyResult)
+    case dns(DNSResult)
+    case download(DownloadSpeedResult)
+    case upload(UploadSpeedResult)
+    case ipv6(IPv6RiskResult)
+}
+
 struct LatencyResult: Equatable, Identifiable {
     var id: String { target }
     let target: String
@@ -161,4 +169,26 @@ struct DiagnosticRun: Equatable {
             return "尚未完成诊断。"
         }
     }
+    func replacing(
+        timestamp: Date = Date(),
+        latencyResults: [LatencyResult]? = nil,
+        dnsResults: [DNSResult]? = nil,
+        downloadResult: DownloadSpeedResult? = nil,
+        uploadResult: UploadSpeedResult? = nil,
+        ipv6Risk: IPv6RiskResult? = nil,
+        detail: String
+    ) -> DiagnosticRun {
+        let updatedDetails = detailedOutput.isEmpty ? detail : detailedOutput + "\n\n" + detail
+        return DiagnosticRun(
+            timestamp: timestamp,
+            status: status,
+            latencyResults: latencyResults ?? self.latencyResults,
+            dnsResults: dnsResults ?? self.dnsResults,
+            downloadResult: downloadResult ?? self.downloadResult,
+            uploadResult: uploadResult ?? self.uploadResult,
+            ipv6Risk: ipv6Risk ?? self.ipv6Risk,
+            detailedOutput: updatedDetails
+        )
+    }
+
 }

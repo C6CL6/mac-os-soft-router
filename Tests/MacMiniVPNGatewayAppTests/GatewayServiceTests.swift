@@ -158,6 +158,25 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(routed, ["192.168.2.88", "192.168.2.91"])
     }
 
+    func testCachedRoutedClientIPsReadsFreshPFStateCache() throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("gateway-cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let cache = directory.appendingPathComponent("routed_clients.state")
+        try """
+        all tcp 172.16.0.2:62000 (192.168.2.88:62000) -> 8.8.8.8:443 ESTABLISHED:ESTABLISHED
+        all udp 172.16.0.2:53000 (192.168.2.91:53000) -> 1.1.1.1:53 MULTIPLE:SINGLE
+        """.write(to: cache, atomically: true, encoding: .utf8)
+
+        let service = GatewayService(gatewayPath: directory.path)
+        let status = GatewayStatus(rawOutput: """
+        LAN CIDR:      192.168.2.0/24
+        PF anchor:     com.apple/vpn-gateway
+        """)
+
+        XCTAssertEqual(service.cachedRoutedClientIPs(for: status), ["192.168.2.88", "192.168.2.91"])
+    }
+
     func testTrafficSnapshotSubtractsBaselineWithoutNegativeValues() {
         let current = TrafficSnapshot(inboundBytes: 12_000, outboundBytes: 4_000)
         let baseline = TrafficSnapshot(inboundBytes: 10_000, outboundBytes: 5_000)
@@ -590,6 +609,32 @@ final class GatewayServiceTests: XCTestCase {
 
         XCTAssertEqual(result.mbps, 4.0, accuracy: 0.001)
         XCTAssertEqual(result.speedText, "4.0 Mbps")
+    }
+
+    func testDiagnosticRunReplacingUpdatesUploadResult() {
+        let originalUpload = UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 0, elapsedSeconds: 1, status: .failed, message: "失败")
+        let newUpload = UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 2_000_000, elapsedSeconds: 2, status: .ok, message: "完成")
+        let run = DiagnosticRun(
+            status: GatewayStatus(rawOutput: """
+            LAN interface: en0
+            LAN IP:        192.168.2.66
+            == VPN route for 8.8.8.8 ==
+               interface: utun4
+            net.inet.ip.forwarding: 1
+            """),
+            latencyResults: [],
+            dnsResults: [],
+            downloadResult: nil,
+            uploadResult: originalUpload,
+            ipv6Risk: IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由"),
+            detailedOutput: "旧输出"
+        )
+
+        let updated = run.replacing(uploadResult: newUpload, detail: "新上传输出")
+
+        XCTAssertEqual(updated.uploadResult, newUpload)
+        XCTAssertTrue(updated.detailedOutput.contains("旧输出"))
+        XCTAssertTrue(updated.detailedOutput.contains("新上传输出"))
     }
 
     func testDiagnosticRunIncludesUploadStatusInSummary() {

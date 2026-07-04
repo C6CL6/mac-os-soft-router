@@ -10,39 +10,61 @@ struct DiagnosticService {
 
     func run(status: GatewayStatus) async -> DiagnosticRun {
         var details: [String] = []
-        var latencyResults: [LatencyResult] = []
-        for target in pingTargets {
-            let result = (try? commandRunner.run("/sbin/ping", arguments: ["-c", "5", target])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "ping 执行失败")
-            let parsed = Self.parsePingOutput(target: target, output: result.combinedOutput, exitCode: result.exitCode)
-            latencyResults.append(parsed)
-            details.append("== Ping \(target) ==\n\(result.combinedOutput)")
+        let latencyResults = pingTargets.map { target in
+            let result = runLatency(target: target)
+            details.append("== Ping \(target) ==\n\(result.rawOutput)")
+            return result
         }
 
-        var dnsResults: [DNSResult] = []
-        for domain in dnsDomains {
-            let start = Date()
-            let result = (try? commandRunner.run("/usr/bin/nslookup", arguments: [domain])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "DNS 执行失败")
-            let elapsed = Date().timeIntervalSince(start)
-            let parsed = Self.parseDNSOutput(domain: domain, output: result.combinedOutput, exitCode: result.exitCode, elapsedSeconds: elapsed)
-            dnsResults.append(parsed)
-            details.append("== DNS \(domain) ==\n\(result.combinedOutput)")
+        let dnsResults = dnsDomains.map { domain in
+            let result = runDNS(domain: domain)
+            details.append("== DNS \(domain) ==\n\(result.rawOutput)")
+            return result
         }
 
-        let ipv6Command = (try? commandRunner.run("/usr/sbin/netstat", arguments: ["-rn", "-f", "inet6"])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "IPv6 路由检查失败")
-        let ipv6Risk = Self.parseIPv6DefaultRoute(output: ipv6Command.combinedOutput, exitCode: ipv6Command.exitCode)
-        details.append("== IPv6 route ==\n\(ipv6Command.combinedOutput)")
+        let ipv6Risk = runIPv6Risk()
+        details.append("== IPv6 route ==\n\(ipv6Risk.message)")
 
-        let downloadResult = await downloadSpeed(url: downloadURL)
+        let downloadResult = await runDownload()
         details.append("== Download test ==\n\(downloadResult.message)")
+
+        let uploadResult = await runUpload()
+        details.append("== Upload test ==\n\(uploadResult.message)")
 
         return DiagnosticRun(
             status: status,
             latencyResults: latencyResults,
             dnsResults: dnsResults,
             downloadResult: downloadResult,
+            uploadResult: uploadResult,
             ipv6Risk: ipv6Risk,
             detailedOutput: details.joined(separator: "\n\n")
         )
+    }
+
+    func runLatency(target: String) -> LatencyResult {
+        let result = (try? commandRunner.run("/sbin/ping", arguments: ["-c", "5", target])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "ping 执行失败")
+        return Self.parsePingOutput(target: target, output: result.combinedOutput, exitCode: result.exitCode)
+    }
+
+    func runDNS(domain: String) -> DNSResult {
+        let start = Date()
+        let result = (try? commandRunner.run("/usr/bin/nslookup", arguments: [domain])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "DNS 执行失败")
+        let elapsed = Date().timeIntervalSince(start)
+        return Self.parseDNSOutput(domain: domain, output: result.combinedOutput, exitCode: result.exitCode, elapsedSeconds: elapsed)
+    }
+
+    func runIPv6Risk() -> IPv6RiskResult {
+        let result = (try? commandRunner.run("/usr/sbin/netstat", arguments: ["-rn", "-f", "inet6"])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "IPv6 路由检查失败")
+        return Self.parseIPv6DefaultRoute(output: result.combinedOutput, exitCode: result.exitCode)
+    }
+
+    func runDownload() async -> DownloadSpeedResult {
+        await downloadSpeed(url: downloadURL)
+    }
+
+    func runUpload() async -> UploadSpeedResult {
+        await uploadSpeed(url: uploadURL, bytes: uploadBytes)
     }
 
     static func parsePingOutput(target: String, output: String, exitCode: Int32) -> LatencyResult {

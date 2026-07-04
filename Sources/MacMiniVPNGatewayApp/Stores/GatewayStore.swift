@@ -18,6 +18,7 @@ final class GatewayStore: ObservableObject {
     @Published var homeGatewayIP: String?
     @Published var diagnosticRun: DiagnosticRun?
     @Published var isRunningDiagnostics = false
+    @Published var rerunningDiagnosticItems: Set<String> = []
     @Published var diagnosticError: String?
     @Published private(set) var deviceNotes: [String: String] = DeviceNotes.load()
     @Published var isBusy = false
@@ -95,6 +96,75 @@ final class GatewayStore: ObservableObject {
     }
 
 
+
+    func rerunLatencyDiagnostic(target: String) {
+        rerunDiagnosticItem("latency:\(target)") { service in
+            .latency(service.runLatency(target: target))
+        }
+    }
+
+    func rerunDNSDiagnostic(domain: String) {
+        rerunDiagnosticItem("dns:\(domain)") { service in
+            .dns(service.runDNS(domain: domain))
+        }
+    }
+
+    func rerunDownloadDiagnostic() {
+        rerunDiagnosticItem("download") { service in
+            await .download(service.runDownload())
+        }
+    }
+
+    func rerunUploadDiagnostic() {
+        rerunDiagnosticItem("upload") { service in
+            await .upload(service.runUpload())
+        }
+    }
+
+    func rerunIPv6Diagnostic() {
+        rerunDiagnosticItem("ipv6") { service in
+            .ipv6(service.runIPv6Risk())
+        }
+    }
+
+    private func rerunDiagnosticItem(_ key: String, operation: @escaping (DiagnosticService) async -> DiagnosticUpdate) {
+        guard !rerunningDiagnosticItems.contains(key), let currentRun = diagnosticRun else {
+            return
+        }
+        rerunningDiagnosticItems.insert(key)
+        let service = DiagnosticService()
+
+        Task {
+            let update = await operation(service)
+            await MainActor.run {
+                diagnosticRun = Self.applyDiagnosticUpdate(update, to: currentRun)
+                rerunningDiagnosticItems.remove(key)
+                lastMessage = "单项诊断已更新。"
+            }
+        }
+    }
+
+    private static func applyDiagnosticUpdate(_ update: DiagnosticUpdate, to run: DiagnosticRun) -> DiagnosticRun {
+        switch update {
+        case .latency(let result):
+            var results = run.latencyResults.filter { $0.target != result.target }
+            results.append(result)
+            results.sort { $0.target.localizedStandardCompare($1.target) == .orderedAscending }
+            return run.replacing(latencyResults: results, detail: "== Ping \(result.target) ==\n\(result.rawOutput)")
+        case .dns(let result):
+            var results = run.dnsResults.filter { $0.domain != result.domain }
+            results.append(result)
+            results.sort { $0.domain.localizedStandardCompare($1.domain) == .orderedAscending }
+            return run.replacing(dnsResults: results, detail: "== DNS \(result.domain) ==\n\(result.rawOutput)")
+        case .download(let result):
+            return run.replacing(downloadResult: result, detail: "== Download test ==\n\(result.message)")
+        case .upload(let result):
+            return run.replacing(uploadResult: result, detail: "== Upload test ==\n\(result.message)")
+        case .ipv6(let result):
+            return run.replacing(ipv6Risk: result, detail: "== IPv6 route ==\n\(result.message)")
+        }
+    }
+
     func isBlocked(_ device: GatewayDevice) -> Bool {
         blockedIPs.contains(device.ipAddress)
     }
@@ -171,6 +241,25 @@ final class GatewayStore: ObservableObject {
             return
         }
         trafficSnapshot = service.trafficSnapshot(for: status).subtracting(baseline)
+        refreshDynamicDeviceState()
+    }
+
+    private func refreshDynamicDeviceState() {
+        guard let routedIPs = service.routedClientIPsIfAvailable(for: status, allowAdministratorPrompt: false) else {
+            return
+        }
+
+        let mergedDevices = Self.mergeRoutedClients(routedIPs, into: service.approximateDevices(for: status))
+        var updatedNotes = deviceNotes
+        DeviceNotes.migrateTemporaryIPNotes(for: mergedDevices, in: &updatedNotes)
+        if updatedNotes != deviceNotes {
+            deviceNotes = updatedNotes
+            DeviceNotes.save(updatedNotes)
+        }
+
+        devices = mergedDevices
+        routedClientIPs = routedIPs
+        blockedIPs = service.blockedIPs()
     }
 
     private func scheduleTrafficUpdates() {

@@ -99,20 +99,46 @@ struct DiagnosticsView: View {
     private func diagnosticsGrid(_ run: DiagnosticRun) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(run.latencyResults) { result in
-                resultCard(title: "延迟 \(result.target)", value: result.latencyText, subtitle: "丢包 \(result.packetLossText)", status: result.status, icon: "timer")
+                resultCard(
+                    title: "延迟 \(result.target)",
+                    value: result.latencyText,
+                    subtitle: "丢包 \(result.packetLossText)",
+                    status: result.status,
+                    icon: "timer",
+                    isRefreshing: store.rerunningDiagnosticItems.contains("latency:\(result.target)")
+                ) {
+                    store.rerunLatencyDiagnostic(target: result.target)
+                }
             }
             ForEach(run.dnsResults) { result in
-                resultCard(title: "DNS \(result.domain)", value: result.resolvedAddress ?? "解析失败", subtitle: "耗时 \(result.elapsedText)", status: result.status, icon: "network")
+                resultCard(
+                    title: "DNS \(result.domain)",
+                    value: result.resolvedAddress ?? "解析失败",
+                    subtitle: "耗时 \(result.elapsedText)",
+                    status: result.status,
+                    icon: "network",
+                    isRefreshing: store.rerunningDiagnosticItems.contains("dns:\(result.domain)")
+                ) {
+                    store.rerunDNSDiagnostic(domain: result.domain)
+                }
             }
             if let download = run.downloadResult {
-                resultCard(title: "下载测速", value: download.speedText, subtitle: download.message, status: download.status, icon: "arrow.down.circle")
+                resultCard(title: "下载测速", value: download.speedText, subtitle: download.message, status: download.status, icon: "arrow.down.circle", isRefreshing: store.rerunningDiagnosticItems.contains("download")) {
+                    store.rerunDownloadDiagnostic()
+                }
             } else {
-                resultCard(title: "下载测速", value: "未检测", subtitle: "本次诊断没有返回下载测速结果。", status: .unknown, icon: "arrow.down.circle")
+                resultCard(title: "下载测速", value: "未检测", subtitle: "本次诊断没有返回下载测速结果。", status: .unknown, icon: "arrow.down.circle", isRefreshing: store.rerunningDiagnosticItems.contains("download")) {
+                    store.rerunDownloadDiagnostic()
+                }
             }
             if let upload = run.uploadResult {
-                resultCard(title: "上传测速", value: upload.speedText, subtitle: upload.message, status: upload.status, icon: "arrow.up.circle")
+                resultCard(title: "上传测速", value: upload.speedText, subtitle: upload.message, status: upload.status, icon: "arrow.up.circle", isRefreshing: store.rerunningDiagnosticItems.contains("upload")) {
+                    store.rerunUploadDiagnostic()
+                }
             } else {
-                resultCard(title: "上传测速", value: "未检测", subtitle: "本次诊断没有返回上传测速结果。", status: .unknown, icon: "arrow.up.circle")
+                resultCard(title: "上传测速", value: "未检测", subtitle: "本次诊断没有返回上传测速结果。", status: .unknown, icon: "arrow.up.circle", isRefreshing: store.rerunningDiagnosticItems.contains("upload")) {
+                    store.rerunUploadDiagnostic()
+                }
             }
         }
     }
@@ -137,8 +163,11 @@ struct DiagnosticsView: View {
                 value: run.ipv6Risk.status == .warning ? "需要关注" : "未发现",
                 subtitle: run.ipv6Risk.message,
                 status: run.ipv6Risk.status,
-                icon: "point.3.filled.connected.trianglepath.dotted"
-            )
+                icon: "point.3.filled.connected.trianglepath.dotted",
+                isRefreshing: store.rerunningDiagnosticItems.contains("ipv6")
+            ) {
+                store.rerunIPv6Diagnostic()
+            }
         }
     }
 
@@ -160,7 +189,7 @@ struct DiagnosticsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private func resultCard(title: String, value: String, subtitle: String, status: DiagnosticStatus, icon: String) -> some View {
+    private func resultCard(title: String, value: String, subtitle: String, status: DiagnosticStatus, icon: String, isRefreshing: Bool = false, action: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Image(systemName: icon)
@@ -186,6 +215,14 @@ struct DiagnosticsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+            if let action {
+                Button(action: action) {
+                    Label(isRefreshing ? "检测中..." : "重新检测", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isRefreshing || store.isRunningDiagnostics)
+            }
         }
         .padding(14)
         .background(DashboardPalette.surface.opacity(0.82))
