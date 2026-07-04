@@ -169,12 +169,12 @@ struct ContentView: View {
             alignment: .leading,
             spacing: 12
         ) {
-            StatusCard(title: "内网接口", value: store.status.lanInterface, systemImage: "cable.connector", accent: DashboardPalette.accent)
-            StatusCard(title: "内网地址", value: store.status.lanIP, systemImage: "network", accent: DashboardPalette.snakeHead)
-            StatusCard(title: "内网网段", value: store.status.lanCIDR, systemImage: "number", accent: DashboardPalette.snakeBody)
-            StatusCard(title: "VPN 出口", value: store.status.vpnInterface, systemImage: "lock.shield", accent: DashboardPalette.accent)
-            StatusCard(title: "IPv4 转发", value: forwardingText, systemImage: "arrow.triangle.branch", accent: store.status.ipv4Forwarding == "1" ? DashboardPalette.snakeHead : DashboardPalette.food)
-            StatusCard(title: "防火墙规则组", value: store.status.pfAnchor, systemImage: "firewall", accent: DashboardPalette.warning)
+            StatusCard(title: "内网接口", value: store.status.lanInterface, systemImage: "cable.connector", accent: normalAccent(for: store.status.lanInterface))
+            StatusCard(title: "内网地址", value: store.status.lanIP, systemImage: "network", accent: normalAccent(for: store.status.lanIP))
+            StatusCard(title: "内网网段", value: store.status.lanCIDR, systemImage: "number", accent: normalAccent(for: store.status.lanCIDR))
+            StatusCard(title: "VPN 出口", value: store.status.vpnInterface, systemImage: "lock.shield", accent: vpnAccent)
+            StatusCard(title: "IPv4 转发", value: forwardingText, systemImage: "arrow.triangle.branch", accent: forwardingAccent)
+            StatusCard(title: "防火墙规则组", value: store.status.pfAnchor, systemImage: "firewall", accent: normalAccent(for: store.status.pfAnchor))
         }
     }
 
@@ -510,6 +510,33 @@ struct ContentView: View {
             return value
         case nil:
             return "未知"
+        }
+    }
+
+    private func normalAccent(for value: String?) -> Color {
+        guard let value, !value.isEmpty else {
+            return DashboardPalette.mutedText
+        }
+        return DashboardPalette.green
+    }
+
+    private var vpnAccent: Color {
+        guard let vpnInterface = store.status.vpnInterface, !vpnInterface.isEmpty else {
+            return DashboardPalette.mutedText
+        }
+        return vpnInterface.hasPrefix("utun") ? DashboardPalette.green : DashboardPalette.warning
+    }
+
+    private var forwardingAccent: Color {
+        switch store.status.ipv4Forwarding {
+        case "1":
+            return DashboardPalette.green
+        case "0":
+            return DashboardPalette.brick
+        case .some:
+            return DashboardPalette.warning
+        case nil:
+            return DashboardPalette.mutedText
         }
     }
 
