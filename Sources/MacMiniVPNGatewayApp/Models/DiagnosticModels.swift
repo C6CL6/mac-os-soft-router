@@ -69,6 +69,23 @@ struct DownloadSpeedResult: Equatable {
     }
 }
 
+struct UploadSpeedResult: Equatable {
+    let url: URL
+    let bytes: Int
+    let elapsedSeconds: TimeInterval
+    let status: DiagnosticStatus
+    let message: String
+
+    var mbps: Double {
+        guard elapsedSeconds > 0 else { return 0 }
+        return Double(bytes) * 8 / elapsedSeconds / 1_000_000
+    }
+
+    var speedText: String {
+        status == .ok ? String(format: "%.1f Mbps", mbps) : "无法测速"
+    }
+}
+
 struct IPv6RiskResult: Equatable {
     let hasDefaultRoute: Bool
     let status: DiagnosticStatus
@@ -81,6 +98,7 @@ struct DiagnosticRun: Equatable {
     let latencyResults: [LatencyResult]
     let dnsResults: [DNSResult]
     let downloadResult: DownloadSpeedResult?
+    let uploadResult: UploadSpeedResult?
     let ipv6Risk: IPv6RiskResult
     let detailedOutput: String
 
@@ -90,6 +108,7 @@ struct DiagnosticRun: Equatable {
         latencyResults: [LatencyResult],
         dnsResults: [DNSResult],
         downloadResult: DownloadSpeedResult?,
+        uploadResult: UploadSpeedResult? = nil,
         ipv6Risk: IPv6RiskResult,
         detailedOutput: String
     ) {
@@ -98,6 +117,7 @@ struct DiagnosticRun: Equatable {
         self.latencyResults = latencyResults
         self.dnsResults = dnsResults
         self.downloadResult = downloadResult
+        self.uploadResult = uploadResult
         self.ipv6Risk = ipv6Risk
         self.detailedOutput = detailedOutput
     }
@@ -106,7 +126,7 @@ struct DiagnosticRun: Equatable {
         if status.health == .inactive {
             return .failed
         }
-        let checks = latencyResults.map(\.status) + dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, ipv6Risk.status]
+        let checks = latencyResults.map(\.status) + dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, uploadResult?.status ?? .unknown, ipv6Risk.status]
         if checks.contains(.failed) {
             return .failed
         }
@@ -123,7 +143,7 @@ struct DiagnosticRun: Equatable {
     var summaryMessage: String {
         switch overallStatus {
         case .ok:
-            return "VPN、转发、DNS、延迟和下载测速基本可用。"
+            return "VPN、转发、DNS、延迟、下载和上传测速基本可用。"
         case .warning:
             return "部分检查需要关注，请查看下方异常项。"
         case .failed:

@@ -5,6 +5,8 @@ struct DiagnosticService {
     var pingTargets: [String] = ["1.1.1.1", "8.8.8.8"]
     var dnsDomains: [String] = ["apple.com", "youtube.com"]
     var downloadURL: URL = URL(string: "https://speed.cloudflare.com/__down?bytes=5000000")!
+    var uploadURL: URL = URL(string: "https://speed.cloudflare.com/__up")!
+    var uploadBytes: Int = 1_000_000
 
     func run(status: GatewayStatus) async -> DiagnosticRun {
         var details: [String] = []
@@ -108,6 +110,25 @@ struct DiagnosticService {
             return DownloadSpeedResult(url: url, bytes: data.count, elapsedSeconds: elapsed, status: data.isEmpty ? .failed : .ok, message: "下载 \(data.count) 字节，用时 \(String(format: "%.2f", elapsed)) 秒。")
         } catch {
             return DownloadSpeedResult(url: url, bytes: 0, elapsedSeconds: max(Date().timeIntervalSince(start), 0.001), status: .failed, message: "测速目标不可用：\(error.localizedDescription)")
+        }
+    }
+
+    private func uploadSpeed(url: URL, bytes: Int) async -> UploadSpeedResult {
+        let payload = Data(repeating: 0x61, count: bytes)
+        let start = Date()
+        do {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 12
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            let (_, response) = try await URLSession.shared.upload(for: request, from: payload)
+            let elapsed = max(Date().timeIntervalSince(start), 0.001)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                return UploadSpeedResult(url: url, bytes: 0, elapsedSeconds: elapsed, status: .failed, message: "上传测速目标返回 HTTP \(http.statusCode)。")
+            }
+            return UploadSpeedResult(url: url, bytes: payload.count, elapsedSeconds: elapsed, status: .ok, message: "上传 \(payload.count) 字节，用时 \(String(format: "%.2f", elapsed)) 秒。")
+        } catch {
+            return UploadSpeedResult(url: url, bytes: 0, elapsedSeconds: max(Date().timeIntervalSince(start), 0.001), status: .failed, message: "上传测速目标不可用：\(error.localizedDescription)")
         }
     }
 

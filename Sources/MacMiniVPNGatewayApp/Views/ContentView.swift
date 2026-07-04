@@ -45,6 +45,8 @@ struct ContentView: View {
                         operationsPage
                     case .logs:
                         logsPage
+                    case .help:
+                        HelpView()
                     }
                 }
                 .padding(24)

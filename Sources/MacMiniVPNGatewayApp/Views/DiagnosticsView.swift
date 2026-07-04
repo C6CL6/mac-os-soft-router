@@ -6,7 +6,7 @@ struct DiagnosticsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("诊断", subtitle: "一键检查 VPN 出口、延迟、DNS、下载测速和 IPv6 绕路风险。")
+            sectionTitle("诊断", subtitle: "一键检查 VPN 出口、延迟、DNS、下载/上传测速和 IPv6 绕路风险。")
             diagnosticHeader
 
             if let run = store.diagnosticRun {
@@ -51,7 +51,7 @@ struct DiagnosticsView: View {
             .disabled(store.isRunningDiagnostics)
 
             if store.isRunningDiagnostics {
-                ProgressView("正在检查延迟、DNS、IPv6 和下载测速...")
+                ProgressView("正在检查延迟、DNS、IPv6、下载和上传测速...")
                     .controlSize(.small)
             }
 
@@ -106,6 +106,9 @@ struct DiagnosticsView: View {
             if let download = run.downloadResult {
                 resultCard(title: "下载测速", value: download.speedText, subtitle: download.message, status: download.status, icon: "arrow.down.circle")
             }
+            if let upload = run.uploadResult {
+                resultCard(title: "上传测速", value: upload.speedText, subtitle: upload.message, status: upload.status, icon: "arrow.up.circle")
+            }
             resultCard(title: "IPv6 绕路", value: run.ipv6Risk.hasDefaultRoute ? "有风险" : "未发现", subtitle: run.ipv6Risk.message, status: run.ipv6Risk.status, icon: "point.3.filled.connected.trianglepath.dotted")
         }
     }
@@ -117,7 +120,7 @@ struct DiagnosticsView: View {
                 .foregroundStyle(.secondary)
             Text("尚未运行诊断")
                 .font(.headline)
-            Text("点击“开始诊断”，检查当前 VPN 软路由的延迟、DNS、下载测速和 IPv6 风险。")
+            Text("点击“开始诊断”，检查当前 VPN 软路由的延迟、DNS、下载/上传测速和 IPv6 风险。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

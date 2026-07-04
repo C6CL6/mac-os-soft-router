@@ -517,6 +517,7 @@ final class GatewayServiceTests: XCTestCase {
             latencyResults: [LatencyResult(target: "1.1.1.1", averageLatencyMs: 20, packetLossPercent: 0, status: .ok, rawOutput: "")],
             dnsResults: [DNSResult(domain: "apple.com", resolvedAddress: "17.253.144.10", elapsedMs: 40, status: .ok, rawOutput: "")],
             downloadResult: DownloadSpeedResult(url: URL(string: "https://example.com/test.bin")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
+            uploadResult: UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
             ipv6Risk: IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由"),
             detailedOutput: ""
         )
@@ -543,6 +544,48 @@ final class GatewayServiceTests: XCTestCase {
 
         XCTAssertEqual(run.overallStatus, .warning)
         XCTAssertEqual(run.summaryTitle, "部分异常")
+    }
+
+
+    func testUploadSpeedMbpsCalculation() {
+        let result = UploadSpeedResult(
+            url: URL(string: "https://example.com/upload")!,
+            bytes: 2_000_000,
+            elapsedSeconds: 4,
+            status: .ok,
+            message: "完成"
+        )
+
+        XCTAssertEqual(result.mbps, 4.0, accuracy: 0.001)
+        XCTAssertEqual(result.speedText, "4.0 Mbps")
+    }
+
+    func testDiagnosticRunIncludesUploadStatusInSummary() {
+        let run = DiagnosticRun(
+            status: GatewayStatus(rawOutput: """
+            LAN interface: en0
+            LAN IP:        192.168.2.66
+            == VPN route for 8.8.8.8 ==
+               interface: utun4
+            net.inet.ip.forwarding: 1
+            """),
+            latencyResults: [LatencyResult(target: "1.1.1.1", averageLatencyMs: 20, packetLossPercent: 0, status: .ok, rawOutput: "")],
+            dnsResults: [DNSResult(domain: "apple.com", resolvedAddress: "17.253.144.10", elapsedMs: 40, status: .ok, rawOutput: "")],
+            downloadResult: DownloadSpeedResult(url: URL(string: "https://example.com/test.bin")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
+            uploadResult: UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 0, elapsedSeconds: 1, status: .failed, message: "上传测速失败"),
+            ipv6Risk: IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由"),
+            detailedOutput: ""
+        )
+
+        XCTAssertEqual(run.overallStatus, .failed)
+        XCTAssertEqual(run.summaryTitle, "无法判断")
+    }
+
+
+    func testNavigationPlacesHelpAtTheEnd() {
+        XCTAssertEqual(NavigationSection.allCases.last, .help)
+        XCTAssertEqual(NavigationSection.help.title, "帮助")
+        XCTAssertEqual(NavigationSection.help.subtitle, "使用说明")
     }
 
 }

@@ -7,6 +7,7 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
     case operations
     case logs
     case diagnostics
+    case help
 
     var id: String {
         rawValue
@@ -26,6 +27,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "操作"
         case .logs:
             return "日志"
+        case .help:
+            return "帮助"
         }
     }
 
@@ -43,6 +46,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "启停与自启"
         case .logs:
             return "状态输出"
+        case .help:
+            return "使用说明"
         }
     }
 
@@ -60,6 +65,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "switch.2"
         case .logs:
             return "doc.text.magnifyingglass"
+        case .help:
+            return "questionmark.circle"
         }
     }
 }
