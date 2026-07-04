@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct TopologyView: View {
@@ -40,7 +41,7 @@ struct TopologyView: View {
     }
 
     private var hopByHopDiagram: some View {
-        ScrollView(.horizontal) {
+        AlwaysVisibleHorizontalScrollView {
             HStack(alignment: .center, spacing: 6) {
                 deviceColumn
 
@@ -58,6 +59,7 @@ struct TopologyView: View {
             .padding(10)
             .frame(minHeight: 225, alignment: .center)
         }
+        .frame(minHeight: 245)
         .background(dashboardCardBackground(strength: 0.78))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
@@ -377,5 +379,56 @@ struct TopologyView: View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
+    }
+}
+
+private struct AlwaysVisibleHorizontalScrollView<Content: View>: NSViewRepresentable {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+        scrollView.hasHorizontalScroller = true
+        scrollView.hasVerticalScroller = false
+        scrollView.autohidesScrollers = false
+        scrollView.scrollerStyle = .legacy
+        scrollView.horizontalScrollElasticity = .allowed
+        scrollView.verticalScrollElasticity = .none
+
+        let hostingView = NSHostingView(rootView: content)
+        hostingView.translatesAutoresizingMaskIntoConstraints = true
+        hostingView.autoresizingMask = [.height]
+        context.coordinator.hostingView = hostingView
+        scrollView.documentView = hostingView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let hostingView = context.coordinator.hostingView else {
+            return
+        }
+        hostingView.rootView = content
+        hostingView.layoutSubtreeIfNeeded()
+        let fittingSize = hostingView.fittingSize
+        let viewportSize = scrollView.contentSize
+        hostingView.setFrameSize(
+            NSSize(
+                width: max(fittingSize.width, viewportSize.width),
+                height: max(fittingSize.height, viewportSize.height)
+            )
+        )
+    }
+
+    final class Coordinator {
+        var hostingView: NSHostingView<Content>?
     }
 }
