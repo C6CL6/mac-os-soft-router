@@ -15,6 +15,7 @@ final class GatewayStore: ObservableObject {
     @Published var blockedIPs: Set<String> = []
     @Published var routedClientIPs: Set<String> = []
     @Published var trafficSnapshot: TrafficSnapshot = .empty
+    @Published var homeGatewayIP: String?
     @Published private(set) var deviceNotes: [String: String] = DeviceNotes.load()
     @Published var isBusy = false
 
@@ -115,6 +116,7 @@ final class GatewayStore: ObservableObject {
     private func refreshData(resetTrafficBaseline: Bool, allowAdministratorPrompt: Bool) throws {
         let newStatus = try service.status()
         let currentTraffic = service.trafficSnapshot(for: newStatus)
+        let detectedHomeGateway = service.defaultHomeGateway(for: newStatus)
         let routedIPs = service.routedClientIPs(for: newStatus, allowAdministratorPrompt: allowAdministratorPrompt)
         let mergedDevices = Self.mergeRoutedClients(routedIPs, into: service.approximateDevices(for: newStatus))
 
@@ -126,6 +128,7 @@ final class GatewayStore: ObservableObject {
         }
 
         status = newStatus
+        homeGatewayIP = detectedHomeGateway
         devices = mergedDevices
         blockedIPs = service.blockedIPs()
         routedClientIPs = routedIPs

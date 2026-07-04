@@ -3,18 +3,15 @@ import SwiftUI
 struct TopologyView: View {
     @ObservedObject var store: GatewayStore
 
-    private var gatewayLinks: TopologyGatewayLinks {
-        TopologyGatewayLinks(status: store.status)
+    private var topologyPath: TopologyPath {
+        TopologyPath(status: store.status, homeGatewayIP: store.homeGatewayIP)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             topologyHeader
-            if store.devices.isEmpty {
-                emptyTopology
-            } else {
-                topologyDiagram
-            }
+            hopByHopDiagram
+            deviceLegend
         }
     }
 
@@ -22,7 +19,8 @@ struct TopologyView: View {
         HStack(alignment: .center, spacing: 12) {
             statusPill(title: store.status.health.localizedTitle, status: store.status.health == .active ? .active : .inactive)
             statusPill(title: "经过网关 \(store.routedDevices.count)/\(store.devices.count)", status: store.routedDevices.isEmpty ? .unconfirmed : .active)
-            statusPill(title: "VPN \(store.status.vpnInterface ?? "未检测到")", status: gatewayLinks.vpn)
+            statusPill(title: "VPN \(store.status.vpnInterface ?? "未检测到")", status: topologyPath.hops.first(where: { $0.kind == .vpnTunnel })?.status ?? .inactive)
+            statusPill(title: "家庭网关 \(store.homeGatewayIP ?? "未确认")", status: store.homeGatewayIP == nil ? .unconfirmed : .active)
             Spacer()
             Button {
                 store.refreshStatus()
@@ -40,55 +38,25 @@ struct TopologyView: View {
         )
     }
 
-    private var topologyDiagram: some View {
-        HStack(alignment: .center, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                topologyColumnTitle("内网设备")
-                ForEach(store.devices) { device in
-                    deviceNode(device)
+    private var hopByHopDiagram: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                deviceColumn
+
+                hopLink(status: aggregateDeviceStatus, label: "设备接入")
+                    .frame(width: 130)
+
+                ForEach(Array(topologyPath.hops.enumerated()), id: \.element.id) { index, hop in
+                    hopNode(hop)
+                    if index < topologyPath.links.count {
+                        hopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
+                            .frame(width: 135)
+                    }
                 }
             }
-            .frame(minWidth: 230, maxWidth: 300, alignment: .leading)
-
-            VStack(spacing: 10) {
-                ForEach(store.devices) { device in
-                    flowLink(status: TopologyDevicePresentation.linkStatus(isRouted: store.isRouted(device), isBlocked: store.isBlocked(device)), label: deviceLinkLabel(device))
-                }
-            }
-            .frame(width: 160)
-
-            VStack(spacing: 12) {
-                topologyNode(
-                    title: "Mac OS软路由",
-                    subtitle: store.status.health.localizedTitle,
-                    systemImage: "router",
-                    status: store.status.health == .active ? .active : .inactive
-                )
-
-                flowLink(status: gatewayLinks.forwarding, label: "转发 / NAT")
-                    .frame(width: 150)
-
-                topologyNode(
-                    title: "VPN 出口",
-                    subtitle: store.status.vpnInterface ?? "未检测到",
-                    systemImage: "lock.shield",
-                    status: gatewayLinks.vpn
-                )
-
-                flowLink(status: gatewayLinks.internet, label: "VPN 出口 -> 互联网")
-                    .frame(width: 170)
-
-                topologyNode(
-                    title: "互联网",
-                    subtitle: gatewayLinks.internet.title,
-                    systemImage: "globe",
-                    status: gatewayLinks.internet
-                )
-            }
-            .frame(minWidth: 210)
+            .padding(18)
+            .frame(minHeight: 350, alignment: .center)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(dashboardCardBackground(strength: 0.78))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
@@ -97,20 +65,34 @@ struct TopologyView: View {
         )
     }
 
-    private var emptyTopology: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.largeTitle)
-                .foregroundStyle(DashboardPalette.mutedText)
-            Text("暂无可显示设备")
+    private var deviceColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("内网设备")
                 .font(.headline)
-            Text("刷新状态后，拓扑图会显示当前识别到的内网设备和链路状态。")
-                .font(.callout)
+                .foregroundStyle(DashboardPalette.text)
+
+            if store.devices.isEmpty {
+                emptyDeviceNode
+            } else {
+                ForEach(store.devices) { device in
+                    deviceNode(device)
+                }
+            }
+        }
+        .frame(width: 260, alignment: .leading)
+    }
+
+    private var emptyDeviceNode: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("暂无设备", systemImage: "desktopcomputer.trianglebadge.exclamationmark")
+                .font(.headline)
+            Text("刷新后显示 ARP / pf state 中识别到的设备")
+                .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity)
-        .background(DashboardPalette.surface.opacity(0.78))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DashboardPalette.surface.opacity(0.88))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
@@ -141,32 +123,34 @@ struct TopologyView: View {
         )
     }
 
-    private func topologyNode(title: String, subtitle: String, systemImage: String, status: TopologyLinkStatus) -> some View {
+    private func hopNode(_ hop: TopologyHop) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: systemImage)
+            Image(systemName: icon(for: hop.kind))
                 .font(.title2)
-                .foregroundStyle(color(for: status))
-            Text(title)
+                .foregroundStyle(color(for: hop.status))
+            Text(hop.title)
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            Text(subtitle)
+                .lineLimit(2)
+            Text(hop.subtitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
-            statusBadge(status)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            statusBadge(hop.status)
         }
         .padding(14)
-        .frame(width: 190)
+        .frame(width: 175, height: 145)
         .background(DashboardPalette.surface.opacity(0.9))
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(color(for: status).opacity(0.42), lineWidth: 1)
+                .stroke(color(for: hop.status).opacity(0.42), lineWidth: 1)
         )
     }
 
-    private func flowLink(status: TopologyLinkStatus, label: String) -> some View {
-        VStack(spacing: 5) {
+    private func hopLink(status: TopologyLinkStatus, label: String) -> some View {
+        VStack(spacing: 7) {
             TimelineView(.animation) { timeline in
                 GeometryReader { proxy in
                     let width = proxy.size.width
@@ -179,30 +163,59 @@ struct TopologyView: View {
                         .stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: status == .unconfirmed || status == .inactive ? [6, 5] : []))
                         .foregroundStyle(color(for: status).opacity(status == .inactive ? 0.42 : 0.9))
 
-                        if status == .active {
+                        if shouldAnimate(status) {
                             Circle()
                                 .fill(color(for: status))
                                 .frame(width: 8, height: 8)
                                 .offset(x: max(0, width - 8) * phase, y: proxy.size.height / 2 - 4)
                         }
 
-                        Image(systemName: "arrow.right")
-                            .font(.caption)
-                            .foregroundStyle(color(for: status))
-                            .offset(x: max(0, width - 18), y: proxy.size.height / 2 - 8)
+                        if status == .blocked {
+                            Image(systemName: "nosign")
+                                .foregroundStyle(color(for: status))
+                                .offset(x: max(0, width / 2 - 8), y: proxy.size.height / 2 - 8)
+                        } else {
+                            Image(systemName: "arrow.right")
+                                .font(.caption)
+                                .foregroundStyle(color(for: status))
+                                .offset(x: max(0, width - 18), y: proxy.size.height / 2 - 8)
+                        }
                     }
                 }
             }
-            .frame(height: 18)
+            .frame(height: 20)
 
-            HStack(spacing: 6) {
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(DashboardPalette.mutedText)
-                    .lineLimit(1)
-                statusBadge(status)
-            }
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(DashboardPalette.mutedText)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+            statusBadge(status)
         }
+    }
+
+    private var deviceLegend: some View {
+        HStack(spacing: 10) {
+            statusPill(title: "Active：正在走软路由或链路可用", status: .active)
+            statusPill(title: "未确认：可见但未确认经过 VPN", status: .unconfirmed)
+            statusPill(title: "Inactive：链路未就绪", status: .inactive)
+            statusPill(title: "Blocked：已阻止", status: .blocked)
+        }
+        .padding(.top, 2)
+    }
+
+    private func shouldAnimate(_ status: TopologyLinkStatus) -> Bool {
+        status == .active && (store.trafficSnapshot.inboundBytes > 0 || store.trafficSnapshot.outboundBytes > 0)
+    }
+
+    private var aggregateDeviceStatus: TopologyLinkStatus {
+        if store.devices.contains(where: { store.isBlocked($0) }) {
+            return .blocked
+        }
+        if store.devices.contains(where: { store.isRouted($0) }) {
+            return .active
+        }
+        return store.devices.isEmpty ? .inactive : .unconfirmed
     }
 
     private func statusPill(title: String, status: TopologyLinkStatus) -> some View {
@@ -232,17 +245,21 @@ struct TopologyView: View {
             .clipShape(Capsule())
     }
 
-    private func topologyColumnTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
-            .foregroundStyle(DashboardPalette.text)
-    }
-
-    private func deviceLinkLabel(_ device: GatewayDevice) -> String {
-        if store.isBlocked(device) {
-            return "设备 -> 软路由"
+    private func icon(for kind: TopologyHopKind) -> String {
+        switch kind {
+        case .homeGateway:
+            return "wifi.router"
+        case .macMiniLAN:
+            return "macmini"
+        case .nat:
+            return "firewall"
+        case .vpnTunnel:
+            return "point.topleft.down.to.point.bottomright.curvepath"
+        case .vpnExit:
+            return "lock.shield"
+        case .internet:
+            return "globe"
         }
-        return store.isRouted(device) ? "设备 -> 软路由" : "内网可见"
     }
 
     private func color(for status: TopologyLinkStatus) -> Color {

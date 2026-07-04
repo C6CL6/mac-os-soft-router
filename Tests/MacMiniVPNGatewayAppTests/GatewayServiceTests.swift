@@ -318,4 +318,77 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(TopologyGatewayLinks(status: inactiveStatus).internet, .inactive)
     }
 
+
+    func testHopByHopTopologyContainsEveryVPNGatewayHop() {
+        let status = GatewayStatus(rawOutput: """
+        == Config ==
+        LAN interface: en0
+        LAN IP:        192.168.2.66
+
+        == VPN route for 8.8.8.8 ==
+           interface: utun4
+
+        == IPv4 forwarding ==
+        net.inet.ip.forwarding: 1
+        """)
+
+        let path = TopologyPath(status: status, homeGatewayIP: "192.168.2.1")
+
+        XCTAssertEqual(path.hops.map(\.kind), [.homeGateway, .macMiniLAN, .nat, .vpnTunnel, .vpnExit, .internet])
+        XCTAssertEqual(path.hops.map(\.title), ["家庭路由/AP/交换机", "Mac mini 内网口", "pf/NAT 转发", "VPN 隧道", "VPN 出口", "互联网"])
+        XCTAssertEqual(path.hops[0].subtitle, "192.168.2.1")
+        XCTAssertEqual(path.hops[1].subtitle, "en0 / 192.168.2.66")
+        XCTAssertEqual(path.hops[3].subtitle, "utun4")
+    }
+
+    func testTopologyPathLinkStatusesReflectEachHopState() {
+        let activeStatus = GatewayStatus(rawOutput: """
+        == Config ==
+        LAN interface: en0
+        LAN IP:        192.168.2.66
+
+        == VPN route for 8.8.8.8 ==
+           interface: utun4
+
+        == IPv4 forwarding ==
+        net.inet.ip.forwarding: 1
+        """)
+        let inactiveStatus = GatewayStatus(rawOutput: """
+        == Config ==
+        LAN interface: en0
+        LAN IP:        192.168.2.66
+
+        == VPN route for 8.8.8.8 ==
+           interface: en0
+
+        == IPv4 forwarding ==
+        net.inet.ip.forwarding: 0
+        """)
+
+        XCTAssertEqual(TopologyPath(status: activeStatus, homeGatewayIP: "192.168.2.1").links.map(\.status), [.active, .active, .active, .active, .active])
+        XCTAssertEqual(TopologyPath(status: inactiveStatus, homeGatewayIP: "192.168.2.1").links.map(\.status), [.active, .inactive, .inactive, .inactive, .inactive])
+    }
+
+    func testParseDefaultHomeGatewayPrefersLANDefaultRoute() {
+        let output = """
+        Routing tables
+        Internet:
+        Destination        Gateway            Flags               Netif Expire
+        default            link#24            UCSg                utun4
+        default            192.168.2.1        UGScIg                en0
+        192.168.2          link#7             UCS                   en0
+        """
+
+        XCTAssertEqual(GatewayService.parseDefaultHomeGateway(output: output, lanInterface: "en0", lanCIDR: "192.168.2.0/24"), "192.168.2.1")
+    }
+
+    func testParseDefaultHomeGatewayFallsBackToFirstLanAddress() {
+        let output = """
+        default            link#24            UCSg                utun4
+        192.168.2.1        50:28:73:5a:b1:9e  UHLWIir               en0
+        """
+
+        XCTAssertEqual(GatewayService.parseDefaultHomeGateway(output: output, lanInterface: "en0", lanCIDR: "192.168.2.0/24"), "192.168.2.1")
+    }
+
 }

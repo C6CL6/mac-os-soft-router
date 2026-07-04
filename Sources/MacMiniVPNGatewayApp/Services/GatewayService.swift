@@ -172,6 +172,43 @@ struct GatewayService {
         }
     }
 
+    func defaultHomeGateway(for status: GatewayStatus) -> String? {
+        guard let result = try? commandRunner.run("/usr/sbin/netstat", arguments: ["-rn", "-f", "inet"]), result.succeeded else {
+            return nil
+        }
+        return Self.parseDefaultHomeGateway(output: result.combinedOutput, lanInterface: status.lanInterface, lanCIDR: status.lanCIDR)
+    }
+
+    static func parseDefaultHomeGateway(output: String, lanInterface: String?, lanCIDR: String?) -> String? {
+        let prefix = lanCIDR.map(ipv4Prefix(from:)) ?? ""
+        let lines = output.components(separatedBy: .newlines)
+
+        for line in lines {
+            let parts = line.split { $0 == " " || $0 == "\t" }.map(String.init)
+            guard parts.count >= 4, parts[0] == "default" else {
+                continue
+            }
+            let gateway = parts[1]
+            let interface = parts[3]
+            guard interface == lanInterface, isValidIPv4(gateway) else {
+                continue
+            }
+            return gateway
+        }
+
+        for line in lines {
+            let parts = line.split { $0 == " " || $0 == "\t" }.map(String.init)
+            guard let first = parts.first, isValidIPv4(first) else {
+                continue
+            }
+            if prefix.isEmpty || first.hasPrefix(prefix) {
+                return first
+            }
+        }
+
+        return nil
+    }
+
     func trafficSnapshot(for status: GatewayStatus) -> TrafficSnapshot {
         let interfaces = [status.lanInterface, status.vpnInterface].compactMap { $0 }
         guard !interfaces.isEmpty else {
