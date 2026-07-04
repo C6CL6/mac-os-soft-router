@@ -54,7 +54,7 @@ final class GatewayStore: ObservableObject {
 
     func refreshStatus() {
         run(label: "刷新状态") {
-            try refreshData(resetTrafficBaseline: true, allowAdministratorPrompt: true)
+            try refreshData(resetTrafficBaseline: true, allowAdministratorPrompt: false)
             lastMessage = "状态已刷新，流量已清零。"
         }
     }
