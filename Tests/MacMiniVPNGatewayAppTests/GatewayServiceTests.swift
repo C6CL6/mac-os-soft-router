@@ -391,4 +391,29 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(GatewayService.parseDefaultHomeGateway(output: output, lanInterface: "en0", lanCIDR: "192.168.2.0/24"), "192.168.2.1")
     }
 
+
+    func testTopologyOrientationDefaultsToHorizontal() {
+        XCTAssertEqual(TopologyOrientation.defaultValue, .horizontal)
+        XCTAssertEqual(TopologyOrientation.defaultRawValue, "horizontal")
+    }
+
+    func testTopologyOrientationTitlesAreChinese() {
+        XCTAssertEqual(TopologyOrientation.horizontal.title, "横图")
+        XCTAssertEqual(TopologyOrientation.vertical.title, "竖图")
+    }
+
+    func testTopologyOrientationLoadsSavedVerticalPreference() {
+        let defaults = UserDefaults(suiteName: "TopologyOrientationTests-\(UUID().uuidString)")!
+        defaults.set("vertical", forKey: TopologyOrientation.storageKey)
+
+        XCTAssertEqual(TopologyOrientation.load(from: defaults), .vertical)
+    }
+
+    func testTopologyOrientationFallsBackToHorizontalForUnknownPreference() {
+        let defaults = UserDefaults(suiteName: "TopologyOrientationTests-\(UUID().uuidString)")!
+        defaults.set("diagonal", forKey: TopologyOrientation.storageKey)
+
+        XCTAssertEqual(TopologyOrientation.load(from: defaults), .horizontal)
+    }
+
 }

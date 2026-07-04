@@ -3,10 +3,15 @@ import SwiftUI
 
 struct TopologyView: View {
     @ObservedObject var store: GatewayStore
+    @AppStorage(TopologyOrientation.storageKey) private var orientationRawValue = TopologyOrientation.defaultRawValue
     @State private var isShowingUnconfirmedDevices = false
 
     private var topologyPath: TopologyPath {
         TopologyPath(status: store.status, homeGatewayIP: store.homeGatewayIP)
+    }
+
+    private var orientation: TopologyOrientation {
+        TopologyOrientation(rawValue: orientationRawValue) ?? .defaultValue
     }
 
     var body: some View {
@@ -24,6 +29,14 @@ struct TopologyView: View {
             statusPill(title: "VPN \(store.status.vpnInterface ?? "未检测到")", status: topologyPath.hops.first(where: { $0.kind == .vpnTunnel })?.status ?? .inactive)
             statusPill(title: "家庭网关 \(store.homeGatewayIP ?? "未确认")", status: store.homeGatewayIP == nil ? .unconfirmed : .active)
             Spacer()
+            Picker("拓扑方向", selection: $orientationRawValue) {
+                ForEach(TopologyOrientation.allCases) { orientation in
+                    Text(orientation.title).tag(orientation.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 118)
+
             Button {
                 store.refreshStatus()
             } label: {
@@ -41,17 +54,34 @@ struct TopologyView: View {
     }
 
     private var hopByHopDiagram: some View {
-        AlwaysVisibleHorizontalScrollView {
+        Group {
+            switch orientation {
+            case .horizontal:
+                horizontalTopologyDiagram
+            case .vertical:
+                verticalTopologyDiagram
+            }
+        }
+        .background(dashboardCardBackground(strength: 0.78))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(DashboardPalette.line.opacity(0.35), lineWidth: 1)
+        )
+    }
+
+    private var horizontalTopologyDiagram: some View {
+        AlwaysVisibleScrollView(axis: .horizontal) {
             HStack(alignment: .center, spacing: 6) {
                 deviceColumn
 
-                hopLink(status: aggregateDeviceStatus, label: "接入")
+                horizontalHopLink(status: aggregateDeviceStatus, label: "接入")
                     .frame(width: 46)
 
                 ForEach(Array(topologyPath.hops.enumerated()), id: \.element.id) { index, hop in
                     hopNode(hop)
                     if index < topologyPath.links.count {
-                        hopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
+                        horizontalHopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
                             .frame(width: 50)
                     }
                 }
@@ -60,12 +90,29 @@ struct TopologyView: View {
             .frame(minHeight: 225, alignment: .center)
         }
         .frame(minHeight: 245)
-        .background(dashboardCardBackground(strength: 0.78))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(DashboardPalette.line.opacity(0.35), lineWidth: 1)
-        )
+    }
+
+    private var verticalTopologyDiagram: some View {
+        AlwaysVisibleScrollView(axis: .vertical) {
+            VStack(alignment: .center, spacing: 8) {
+                deviceColumn
+                    .frame(width: 180)
+
+                verticalHopLink(status: aggregateDeviceStatus, label: "接入")
+                    .frame(height: 48)
+
+                ForEach(Array(topologyPath.hops.enumerated()), id: \.element.id) { index, hop in
+                    hopNode(hop)
+                    if index < topologyPath.links.count {
+                        verticalHopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
+                            .frame(height: 54)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 560, alignment: .top)
+        }
+        .frame(minHeight: 360)
     }
 
     private var deviceColumn: some View {
@@ -214,7 +261,7 @@ struct TopologyView: View {
         )
     }
 
-    private func hopLink(status: TopologyLinkStatus, label: String) -> some View {
+    private func horizontalHopLink(status: TopologyLinkStatus, label: String) -> some View {
         VStack(spacing: 5) {
             TimelineView(.animation) { timeline in
                 GeometryReader { proxy in
@@ -257,6 +304,51 @@ struct TopologyView: View {
                 .minimumScaleFactor(0.65)
                 .multilineTextAlignment(.center)
         }
+    }
+
+    private func verticalHopLink(status: TopologyLinkStatus, label: String) -> some View {
+        HStack(spacing: 8) {
+            TimelineView(.animation) { timeline in
+                GeometryReader { proxy in
+                    let height = proxy.size.height
+                    let phase = CGFloat(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6)
+                    ZStack(alignment: .top) {
+                        Path { path in
+                            path.move(to: CGPoint(x: proxy.size.width / 2, y: 0))
+                            path.addLine(to: CGPoint(x: proxy.size.width / 2, y: height))
+                        }
+                        .stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: status == .unconfirmed || status == .inactive ? [6, 5] : []))
+                        .foregroundStyle(color(for: status).opacity(status == .inactive ? 0.42 : 0.9))
+
+                        if shouldAnimate(status) {
+                            Circle()
+                                .fill(color(for: status))
+                                .frame(width: 8, height: 8)
+                                .offset(x: proxy.size.width / 2 - 4, y: max(0, height - 8) * phase)
+                        }
+
+                        if status == .blocked {
+                            Image(systemName: "nosign")
+                                .foregroundStyle(color(for: status))
+                                .offset(x: proxy.size.width / 2 - 8, y: max(0, height / 2 - 8))
+                        } else {
+                            Image(systemName: "arrow.down")
+                                .font(.caption)
+                                .foregroundStyle(color(for: status))
+                                .offset(x: proxy.size.width / 2 - 6, y: max(0, height - 16))
+                        }
+                    }
+                }
+            }
+            .frame(width: 26)
+
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(DashboardPalette.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(width: 140)
     }
 
     private var deviceLegend: some View {
@@ -382,10 +474,17 @@ struct TopologyView: View {
     }
 }
 
-private struct AlwaysVisibleHorizontalScrollView<Content: View>: NSViewRepresentable {
+private enum ScrollAxis {
+    case horizontal
+    case vertical
+}
+
+private struct AlwaysVisibleScrollView<Content: View>: NSViewRepresentable {
+    let axis: ScrollAxis
     private let content: Content
 
-    init(@ViewBuilder content: () -> Content) {
+    init(axis: ScrollAxis, @ViewBuilder content: () -> Content) {
+        self.axis = axis
         self.content = content()
     }
 
@@ -397,35 +496,52 @@ private struct AlwaysVisibleHorizontalScrollView<Content: View>: NSViewRepresent
         let scrollView = NSScrollView()
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
-        scrollView.hasHorizontalScroller = true
-        scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = false
         scrollView.scrollerStyle = .legacy
-        scrollView.horizontalScrollElasticity = .allowed
-        scrollView.verticalScrollElasticity = .none
+        scrollView.hasHorizontalScroller = axis == .horizontal
+        scrollView.hasVerticalScroller = axis == .vertical
+        scrollView.horizontalScrollElasticity = axis == .horizontal ? .allowed : .none
+        scrollView.verticalScrollElasticity = axis == .vertical ? .allowed : .none
 
         let hostingView = NSHostingView(rootView: content)
         hostingView.translatesAutoresizingMaskIntoConstraints = true
-        hostingView.autoresizingMask = [.height]
+        hostingView.autoresizingMask = axis == .horizontal ? [.height] : [.width]
         context.coordinator.hostingView = hostingView
         scrollView.documentView = hostingView
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        scrollView.hasHorizontalScroller = axis == .horizontal
+        scrollView.hasVerticalScroller = axis == .vertical
+        scrollView.horizontalScrollElasticity = axis == .horizontal ? .allowed : .none
+        scrollView.verticalScrollElasticity = axis == .vertical ? .allowed : .none
+
         guard let hostingView = context.coordinator.hostingView else {
             return
         }
         hostingView.rootView = content
+        hostingView.autoresizingMask = axis == .horizontal ? [.height] : [.width]
         hostingView.layoutSubtreeIfNeeded()
         let fittingSize = hostingView.fittingSize
         let viewportSize = scrollView.contentSize
-        hostingView.setFrameSize(
-            NSSize(
-                width: max(fittingSize.width, viewportSize.width),
-                height: max(fittingSize.height, viewportSize.height)
+
+        switch axis {
+        case .horizontal:
+            hostingView.setFrameSize(
+                NSSize(
+                    width: max(fittingSize.width, viewportSize.width),
+                    height: max(fittingSize.height, viewportSize.height)
+                )
             )
-        )
+        case .vertical:
+            hostingView.setFrameSize(
+                NSSize(
+                    width: max(fittingSize.width, viewportSize.width),
+                    height: max(fittingSize.height, viewportSize.height)
+                )
+            )
+        }
     }
 
     final class Coordinator {

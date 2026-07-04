@@ -1,5 +1,33 @@
 import Foundation
 
+
+enum TopologyOrientation: String, CaseIterable, Identifiable, Equatable {
+    case horizontal
+    case vertical
+
+    static let storageKey = "topology.orientation"
+    static let defaultValue: TopologyOrientation = .horizontal
+    static let defaultRawValue = TopologyOrientation.defaultValue.rawValue
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .horizontal:
+            return "横图"
+        case .vertical:
+            return "竖图"
+        }
+    }
+
+    static func load(from defaults: UserDefaults = .standard) -> TopologyOrientation {
+        guard let rawValue = defaults.string(forKey: storageKey), let orientation = TopologyOrientation(rawValue: rawValue) else {
+            return defaultValue
+        }
+        return orientation
+    }
+}
+
 enum TopologyLinkStatus: String, Equatable {
     case active
     case unconfirmed
