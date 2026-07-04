@@ -1,0 +1,122 @@
+import Foundation
+
+struct DiagnosticService {
+    var commandRunner: CommandRunning = CommandRunner()
+    var pingTargets: [String] = ["1.1.1.1", "8.8.8.8"]
+    var dnsDomains: [String] = ["apple.com", "youtube.com"]
+    var downloadURL: URL = URL(string: "https://speed.cloudflare.com/__down?bytes=5000000")!
+
+    func run(status: GatewayStatus) async -> DiagnosticRun {
+        var details: [String] = []
+        var latencyResults: [LatencyResult] = []
+        for target in pingTargets {
+            let result = (try? commandRunner.run("/sbin/ping", arguments: ["-c", "5", target])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "ping 执行失败")
+            let parsed = Self.parsePingOutput(target: target, output: result.combinedOutput, exitCode: result.exitCode)
+            latencyResults.append(parsed)
+            details.append("== Ping \(target) ==\n\(result.combinedOutput)")
+        }
+
+        var dnsResults: [DNSResult] = []
+        for domain in dnsDomains {
+            let start = Date()
+            let result = (try? commandRunner.run("/usr/bin/nslookup", arguments: [domain])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "DNS 执行失败")
+            let elapsed = Date().timeIntervalSince(start)
+            let parsed = Self.parseDNSOutput(domain: domain, output: result.combinedOutput, exitCode: result.exitCode, elapsedSeconds: elapsed)
+            dnsResults.append(parsed)
+            details.append("== DNS \(domain) ==\n\(result.combinedOutput)")
+        }
+
+        let ipv6Command = (try? commandRunner.run("/usr/sbin/netstat", arguments: ["-rn", "-f", "inet6"])) ?? CommandResult(exitCode: 1, output: "", errorOutput: "IPv6 路由检查失败")
+        let ipv6Risk = Self.parseIPv6DefaultRoute(output: ipv6Command.combinedOutput, exitCode: ipv6Command.exitCode)
+        details.append("== IPv6 route ==\n\(ipv6Command.combinedOutput)")
+
+        let downloadResult = await downloadSpeed(url: downloadURL)
+        details.append("== Download test ==\n\(downloadResult.message)")
+
+        return DiagnosticRun(
+            status: status,
+            latencyResults: latencyResults,
+            dnsResults: dnsResults,
+            downloadResult: downloadResult,
+            ipv6Risk: ipv6Risk,
+            detailedOutput: details.joined(separator: "\n\n")
+        )
+    }
+
+    static func parsePingOutput(target: String, output: String, exitCode: Int32) -> LatencyResult {
+        let loss = firstMatch(in: output, pattern: #"([0-9]+(?:\.[0-9]+)?)% packet loss"#).flatMap(Double.init)
+        var average: Double?
+        if let summary = output.components(separatedBy: .newlines).first(where: { $0.contains("min/avg/max") || $0.contains("round-trip") }) {
+            let tail = summary.components(separatedBy: "=").last?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let parts = tail.components(separatedBy: "/")
+            if parts.count >= 2 {
+                average = Double(parts[1])
+            }
+        }
+
+        let status: DiagnosticStatus
+        if exitCode != 0 || average == nil || loss == 100 {
+            status = .failed
+        } else if (loss ?? 0) > 0 || (average ?? 0) > 200 {
+            status = .warning
+        } else {
+            status = .ok
+        }
+
+        return LatencyResult(target: target, averageLatencyMs: average, packetLossPercent: loss, status: status, rawOutput: output)
+    }
+
+    static func parseDNSOutput(domain: String, output: String, exitCode: Int32, elapsedSeconds: TimeInterval) -> DNSResult {
+        let lines = output.components(separatedBy: .newlines)
+        let address = lines
+            .compactMap { line -> String? in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard trimmed.hasPrefix("Address:") else { return nil }
+                let value = trimmed.replacingOccurrences(of: "Address:", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !value.contains("#"), GatewayService.isValidIPv4(value) else { return nil }
+                return value
+            }
+            .first
+        let status: DiagnosticStatus = exitCode == 0 && address != nil ? .ok : .failed
+        return DNSResult(domain: domain, resolvedAddress: address, elapsedMs: elapsedSeconds * 1000, status: status, rawOutput: output)
+    }
+
+    static func parseIPv6DefaultRoute(output: String, exitCode: Int32) -> IPv6RiskResult {
+        guard exitCode == 0 else {
+            return IPv6RiskResult(hasDefaultRoute: false, status: .unknown, message: "无法检查 IPv6 默认路由。")
+        }
+        let hasDefault = output.components(separatedBy: .newlines).contains { line in
+            let parts = line.split { $0 == " " || $0 == "\t" }.map(String.init)
+            return parts.first == "default"
+        }
+        if hasDefault {
+            return IPv6RiskResult(hasDefaultRoute: true, status: .warning, message: "检测到 IPv6 默认路由，可能存在 IPv6 绕过软路由风险。")
+        }
+        return IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由。")
+    }
+
+    private func downloadSpeed(url: URL) async -> DownloadSpeedResult {
+        let start = Date()
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 12
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let elapsed = max(Date().timeIntervalSince(start), 0.001)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                return DownloadSpeedResult(url: url, bytes: 0, elapsedSeconds: elapsed, status: .failed, message: "测速目标返回 HTTP \(http.statusCode)。")
+            }
+            return DownloadSpeedResult(url: url, bytes: data.count, elapsedSeconds: elapsed, status: data.isEmpty ? .failed : .ok, message: "下载 \(data.count) 字节，用时 \(String(format: "%.2f", elapsed)) 秒。")
+        } catch {
+            return DownloadSpeedResult(url: url, bytes: 0, elapsedSeconds: max(Date().timeIntervalSince(start), 0.001), status: .failed, message: "测速目标不可用：\(error.localizedDescription)")
+        }
+    }
+
+    private static func firstMatch(in text: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: range), match.numberOfRanges > 1, let valueRange = Range(match.range(at: 1), in: text) else {
+            return nil
+        }
+        return String(text[valueRange])
+    }
+}

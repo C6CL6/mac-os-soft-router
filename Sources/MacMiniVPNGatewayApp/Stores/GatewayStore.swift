@@ -16,6 +16,9 @@ final class GatewayStore: ObservableObject {
     @Published var routedClientIPs: Set<String> = []
     @Published var trafficSnapshot: TrafficSnapshot = .empty
     @Published var homeGatewayIP: String?
+    @Published var diagnosticRun: DiagnosticRun?
+    @Published var isRunningDiagnostics = false
+    @Published var diagnosticError: String?
     @Published private(set) var deviceNotes: [String: String] = DeviceNotes.load()
     @Published var isBusy = false
 
@@ -70,6 +73,25 @@ final class GatewayStore: ObservableObject {
 
     func uninstallLaunchd() {
         runPrivileged(.uninstallLaunchd, successMessage: "开机自启卸载命令已完成。")
+    }
+
+    func runDiagnostics() {
+        guard !isRunningDiagnostics else {
+            return
+        }
+        isRunningDiagnostics = true
+        diagnosticError = nil
+        let statusSnapshot = status
+        let service = DiagnosticService()
+
+        Task {
+            let run = await service.run(status: statusSnapshot)
+            await MainActor.run {
+                diagnosticRun = run
+                isRunningDiagnostics = false
+                lastMessage = "诊断已完成。"
+            }
+        }
     }
 
 

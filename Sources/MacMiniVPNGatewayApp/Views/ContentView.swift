@@ -37,6 +37,8 @@ struct ContentView: View {
                         dashboardPage
                     case .topology:
                         TopologyView(store: store)
+                    case .diagnostics:
+                        DiagnosticsView(store: store)
                     case .devices:
                         devicesPage
                     case .operations:

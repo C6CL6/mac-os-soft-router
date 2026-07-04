@@ -95,22 +95,21 @@ struct TopologyView: View {
     private var verticalTopologyDiagram: some View {
         AlwaysVisibleScrollView(axis: .vertical) {
             VStack(alignment: .center, spacing: 8) {
-                deviceColumn
-                    .frame(width: 180)
+                verticalDeviceGrid
 
                 verticalHopLink(status: aggregateDeviceStatus, label: "接入")
                     .frame(height: 48)
 
                 ForEach(Array(topologyPath.hops.enumerated()), id: \.element.id) { index, hop in
-                    hopNode(hop)
+                    verticalHopRow(hop)
                     if index < topologyPath.links.count {
                         verticalHopLink(status: topologyPath.links[index].status, label: topologyPath.links[index].label)
-                            .frame(height: 54)
+                            .frame(height: 42)
                     }
                 }
             }
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 560, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 500, alignment: .top)
         }
         .frame(minHeight: 360)
     }
@@ -139,6 +138,41 @@ struct TopologyView: View {
             }
         }
         .frame(width: 118, alignment: .leading)
+    }
+
+    private var verticalDeviceGrid: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("内网设备")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(DashboardPalette.text)
+
+            if store.devices.isEmpty {
+                emptyDeviceNode
+                    .frame(width: 180, alignment: .leading)
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 118, maximum: 160), spacing: 8)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    ForEach(priorityDevices.prefix(8)) { device in
+                        deviceNode(device)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if !unconfirmedDevices.isEmpty {
+                        unconfirmedGroupNode
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                if priorityDevices.count > 8 {
+                    Text("另有 \(priorityDevices.count - 8) 台重点设备")
+                        .font(.caption2)
+                        .foregroundStyle(DashboardPalette.mutedText)
+                }
+            }
+        }
+        .frame(maxWidth: 520, alignment: .leading)
     }
 
     private var emptyDeviceNode: some View {
@@ -261,6 +295,37 @@ struct TopologyView: View {
         )
     }
 
+    private func verticalHopRow(_ hop: TopologyHop) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon(for: hop.kind))
+                .font(.body)
+                .foregroundStyle(color(for: hop.status))
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hop.title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                Text(hop.subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            statusBadge(statusTitle: compactTitle(for: hop.status), status: hop.status)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(width: 280, alignment: .leading)
+        .background(DashboardPalette.surface.opacity(0.9))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(color(for: hop.status).opacity(0.42), lineWidth: 1)
+        )
+    }
+
     private func horizontalHopLink(status: TopologyLinkStatus, label: String) -> some View {
         VStack(spacing: 5) {
             TimelineView(.animation) { timeline in
@@ -348,7 +413,7 @@ struct TopologyView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .frame(width: 140)
+        .frame(width: 150)
     }
 
     private var deviceLegend: some View {

@@ -416,4 +416,133 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(TopologyOrientation.load(from: defaults), .horizontal)
     }
 
+
+    func testNavigationIncludesDiagnosticsSection() {
+        XCTAssertTrue(NavigationSection.allCases.contains(.diagnostics))
+        XCTAssertEqual(NavigationSection.diagnostics.title, "诊断")
+    }
+
+    func testParsePingOutputExtractsAverageLatencyAndPacketLoss() {
+        let output = """
+        5 packets transmitted, 4 packets received, 20.0% packet loss
+        round-trip min/avg/max/stddev = 12.345/24.678/40.123/8.910 ms
+        """
+
+        let result = DiagnosticService.parsePingOutput(target: "1.1.1.1", output: output, exitCode: 0)
+
+        XCTAssertEqual(result.target, "1.1.1.1")
+        XCTAssertEqual(result.averageLatencyMs ?? -1, 24.678, accuracy: 0.001)
+        XCTAssertEqual(result.packetLossPercent ?? -1, 20.0, accuracy: 0.001)
+        XCTAssertEqual(result.status, .warning)
+    }
+
+    func testParsePingOutputMarksFailureWhenNoAverageLatency() {
+        let output = "100% packet loss"
+
+        let result = DiagnosticService.parsePingOutput(target: "8.8.8.8", output: output, exitCode: 2)
+
+        XCTAssertEqual(result.status, .failed)
+        XCTAssertNil(result.averageLatencyMs)
+        XCTAssertEqual(result.packetLossPercent ?? -1, 100.0, accuracy: 0.001)
+    }
+
+    func testParseDNSOutputExtractsServerAndAddress() {
+        let output = """
+        Server:         192.168.2.1
+        Address:        192.168.2.1#53
+
+        Non-authoritative answer:
+        Name:   apple.com
+        Address: 17.253.144.10
+        """
+
+        let result = DiagnosticService.parseDNSOutput(domain: "apple.com", output: output, exitCode: 0, elapsedSeconds: 0.042)
+
+        XCTAssertEqual(result.domain, "apple.com")
+        XCTAssertEqual(result.resolvedAddress, "17.253.144.10")
+        XCTAssertEqual(result.elapsedMs, 42, accuracy: 0.001)
+        XCTAssertEqual(result.status, .ok)
+    }
+
+    func testParseDNSOutputMarksFailure() {
+        let result = DiagnosticService.parseDNSOutput(domain: "youtube.com", output: "server can't find youtube.com", exitCode: 1, elapsedSeconds: 0.2)
+
+        XCTAssertEqual(result.status, .failed)
+        XCTAssertNil(result.resolvedAddress)
+    }
+
+    func testParseIPv6DefaultRouteDetectsRisk() {
+        let output = """
+        Routing tables
+        Internet6:
+        Destination                             Gateway                         Flags               Netif Expire
+        default                                 fe80::1%en0                     UGcIg                 en0
+        """
+
+        let result = DiagnosticService.parseIPv6DefaultRoute(output: output, exitCode: 0)
+
+        XCTAssertTrue(result.hasDefaultRoute)
+        XCTAssertEqual(result.status, .warning)
+        XCTAssertTrue(result.message.contains("IPv6"))
+    }
+
+    func testParseIPv6DefaultRouteMarksNoRiskWhenMissing() {
+        let result = DiagnosticService.parseIPv6DefaultRoute(output: "Internet6:\n::1 link#1", exitCode: 0)
+
+        XCTAssertFalse(result.hasDefaultRoute)
+        XCTAssertEqual(result.status, .ok)
+    }
+
+    func testDownloadSpeedMbpsCalculation() {
+        let result = DownloadSpeedResult(
+            url: URL(string: "https://example.com/test.bin")!,
+            bytes: 5_000_000,
+            elapsedSeconds: 2,
+            status: .ok,
+            message: "完成"
+        )
+
+        XCTAssertEqual(result.mbps, 20.0, accuracy: 0.001)
+    }
+
+    func testDiagnosticRunSummaryReportsNormal() {
+        let run = DiagnosticRun(
+            status: GatewayStatus(rawOutput: """
+            LAN interface: en0
+            LAN IP:        192.168.2.66
+            == VPN route for 8.8.8.8 ==
+               interface: utun4
+            net.inet.ip.forwarding: 1
+            """),
+            latencyResults: [LatencyResult(target: "1.1.1.1", averageLatencyMs: 20, packetLossPercent: 0, status: .ok, rawOutput: "")],
+            dnsResults: [DNSResult(domain: "apple.com", resolvedAddress: "17.253.144.10", elapsedMs: 40, status: .ok, rawOutput: "")],
+            downloadResult: DownloadSpeedResult(url: URL(string: "https://example.com/test.bin")!, bytes: 1_000_000, elapsedSeconds: 1, status: .ok, message: "完成"),
+            ipv6Risk: IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由"),
+            detailedOutput: ""
+        )
+
+        XCTAssertEqual(run.overallStatus, .ok)
+        XCTAssertEqual(run.summaryTitle, "正常")
+    }
+
+    func testDiagnosticRunSummaryReportsPartialIssueForIPv6Risk() {
+        let run = DiagnosticRun(
+            status: GatewayStatus(rawOutput: """
+            LAN interface: en0
+            LAN IP:        192.168.2.66
+            == VPN route for 8.8.8.8 ==
+               interface: utun4
+            net.inet.ip.forwarding: 1
+            """),
+            latencyResults: [],
+            dnsResults: [],
+            downloadResult: nil,
+            ipv6Risk: IPv6RiskResult(hasDefaultRoute: true, status: .warning, message: "可能存在 IPv6 绕过软路由风险"),
+            detailedOutput: ""
+        )
+
+        XCTAssertEqual(run.overallStatus, .warning)
+        XCTAssertEqual(run.summaryTitle, "部分异常")
+    }
+
 }
