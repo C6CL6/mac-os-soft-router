@@ -91,6 +91,10 @@ struct GatewayService {
 
 
     func routedClientIPs(for status: GatewayStatus, allowAdministratorPrompt: Bool = false) -> Set<String> {
+        routedClientIPsIfAvailable(for: status, allowAdministratorPrompt: allowAdministratorPrompt) ?? []
+    }
+
+    func routedClientIPsIfAvailable(for status: GatewayStatus, allowAdministratorPrompt: Bool = false) -> Set<String>? {
         guard let pfAnchor = status.pfAnchor, let lanCIDR = status.lanCIDR else {
             return []
         }
@@ -100,12 +104,12 @@ struct GatewayService {
         }
 
         guard allowAdministratorPrompt else {
-            return []
+            return nil
         }
 
         let command = "/sbin/pfctl -a \(PrivilegedCommandRunner.shellQuoted(pfAnchor)) -s state"
         guard let result = try? privilegedRunner.runShellCommandAsAdministrator(command), result.succeeded else {
-            return []
+            return nil
         }
 
         return Set(Self.parseRoutedClientIPs(output: result.combinedOutput, lanCIDR: lanCIDR))

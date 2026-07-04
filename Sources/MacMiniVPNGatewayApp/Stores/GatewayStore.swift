@@ -139,7 +139,8 @@ final class GatewayStore: ObservableObject {
         let newStatus = try service.status()
         let currentTraffic = service.trafficSnapshot(for: newStatus)
         let detectedHomeGateway = service.defaultHomeGateway(for: newStatus)
-        let routedIPs = service.routedClientIPs(for: newStatus, allowAdministratorPrompt: allowAdministratorPrompt)
+        let detectedRoutedIPs = service.routedClientIPsIfAvailable(for: newStatus, allowAdministratorPrompt: allowAdministratorPrompt)
+        let routedIPs = detectedRoutedIPs ?? routedClientIPs
         let mergedDevices = Self.mergeRoutedClients(routedIPs, into: service.approximateDevices(for: newStatus))
 
         var updatedNotes = deviceNotes

@@ -168,6 +168,22 @@ final class GatewayServiceTests: XCTestCase {
         XCTAssertEqual(delta.outboundBytes, 0)
     }
 
+    func testRoutedClientIPsIfAvailableReturnsNilWhenPFStateCannotBeReadWithoutPrompt() {
+        struct DeniedPFRunner: CommandRunning {
+            func run(_ executable: String, arguments: [String]) throws -> CommandResult {
+                CommandResult(exitCode: 1, output: "", errorOutput: "pfctl: /dev/pf: Permission denied")
+            }
+        }
+
+        let service = GatewayService(gatewayPath: "/tmp/gateway", commandRunner: DeniedPFRunner())
+        let status = GatewayStatus(rawOutput: """
+        LAN CIDR:      192.168.2.0/24
+        PF anchor:     com.apple/vpn-gateway
+        """)
+
+        XCTAssertNil(service.routedClientIPsIfAvailable(for: status, allowAdministratorPrompt: false))
+    }
+
     func testRoutedClientIPsFallsBackToPrivilegedPFStateWhenPermissionDenied() {
         struct DeniedPFRunner: CommandRunning {
             func run(_ executable: String, arguments: [String]) throws -> CommandResult {
