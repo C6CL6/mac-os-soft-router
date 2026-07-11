@@ -2,7 +2,7 @@ Mac Mini VPN Gateway
 
 This installer places:
 
-- The app in /Applications/Mac Mini VPN Gateway.app
+- The app in /Applications/Mac OS软路由.app
 - The gateway runtime in /Library/Application Support/Mac Mini VPN Gateway/runtime
 
 Before starting the gateway on a new Mac, open:

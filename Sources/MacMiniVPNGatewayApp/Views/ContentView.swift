@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var store: GatewayStore
+    @ObservedObject var licenseStore: LicenseStore
     @State private var selection: NavigationSection? = .dashboard
 
     var body: some View {
@@ -43,6 +44,8 @@ struct ContentView: View {
                         devicesPage
                     case .operations:
                         operationsPage
+                    case .license:
+                        LicenseView(licenseStore: licenseStore)
                     case .logs:
                         logsPage
                     case .help:
@@ -290,7 +293,7 @@ struct ContentView: View {
                 Label(store.isBlocked(device) ? "允许" : "阻止", systemImage: store.isBlocked(device) ? "checkmark.shield" : "hand.raised.fill")
             }
             .buttonStyle(.bordered)
-            .disabled(store.isBusy)
+            .disabled(store.isBusy || !licenseStore.gatewayControlsEnabled)
         }
         .padding(12)
         .background(.regularMaterial)
@@ -325,29 +328,34 @@ struct ContentView: View {
     private func operationsButtons(includeStartupControls: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             operationPanel(title: "网关控制", subtitle: "刷新当前状态，或启动 / 停止软路由。") {
-                HStack(spacing: 10) {
-                    Button {
-                        store.refreshStatus()
-                    } label: {
-                        Label("刷新状态", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(.bordered)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Button {
+                            store.refreshStatus()
+                        } label: {
+                            Label("刷新状态", systemImage: "arrow.clockwise")
+                        }
+                        .buttonStyle(.bordered)
 
-                    Button {
-                        store.startGateway()
-                    } label: {
-                        Label("启动网关", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(DashboardPalette.green)
+                        Button {
+                            store.startGateway()
+                        } label: {
+                            Label("启动网关", systemImage: "play.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(DashboardPalette.green)
+                        .disabled(!licenseStore.gatewayControlsEnabled)
 
-                    Button(role: .destructive) {
-                        store.stopGateway()
-                    } label: {
-                        Label("停止网关", systemImage: "stop.fill")
+                        Button(role: .destructive) {
+                            store.stopGateway()
+                        } label: {
+                            Label("停止网关", systemImage: "stop.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(DashboardPalette.brick)
+                        .disabled(!licenseStore.gatewayControlsEnabled)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(DashboardPalette.brick)
+                    licenseGateMessage
                 }
             }
 
@@ -357,22 +365,37 @@ struct ContentView: View {
                         Button {
                             store.installLaunchd()
                         } label: {
-                            Label("安装开机自启", systemImage: "bolt.badge.automatic")
-                        }
-                        .buttonStyle(.bordered)
+                        Label("安装开机自启", systemImage: "bolt.badge.automatic")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!licenseStore.gatewayControlsEnabled)
 
-                        Button(role: .destructive) {
-                            store.uninstallLaunchd()
+                    Button(role: .destructive) {
+                        store.uninstallLaunchd()
                         } label: {
                             Label("卸载开机自启", systemImage: "xmark.circle")
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(DashboardPalette.brick)
                     }
+                    .buttonStyle(.bordered)
+                    .tint(DashboardPalette.brick)
+                    .disabled(!licenseStore.gatewayControlsEnabled)
                 }
             }
         }
+        }
         .disabled(store.isBusy)
+    }
+
+    private var licenseGateMessage: some View {
+        Group {
+            if !licenseStore.gatewayControlsEnabled {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                    Text("试用已结束。请在“授权”页输入授权码，或由管理员临时关闭收费限制。")
+                }
+                .font(.caption)
+                .foregroundStyle(DashboardPalette.brick)
+            }
+        }
     }
 
     private func operationPanel<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {

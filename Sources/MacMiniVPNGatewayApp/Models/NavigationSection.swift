@@ -5,6 +5,7 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
     case topology
     case devices
     case operations
+    case license
     case logs
     case diagnostics
     case help
@@ -25,6 +26,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "设备"
         case .operations:
             return "操作"
+        case .license:
+            return "授权"
         case .logs:
             return "日志"
         case .help:
@@ -44,6 +47,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "近似活跃"
         case .operations:
             return "启停与自启"
+        case .license:
+            return "试用与收费"
         case .logs:
             return "状态输出"
         case .help:
@@ -63,6 +68,8 @@ enum NavigationSection: String, CaseIterable, Identifiable, Hashable {
             return "desktopcomputer.and.macbook"
         case .operations:
             return "switch.2"
+        case .license:
+            return "key.fill"
         case .logs:
             return "doc.text.magnifyingglass"
         case .help:

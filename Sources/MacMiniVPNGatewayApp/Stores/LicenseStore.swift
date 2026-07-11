@@ -1,0 +1,47 @@
+import Foundation
+
+@MainActor
+final class LicenseStore: ObservableObject {
+    @Published private(set) var state: LicenseState
+    @Published var licenseKeyInput = ""
+    @Published var activationMessage: String?
+    @Published var activationError: String?
+
+    private let service: LicenseService
+
+    init(service: LicenseService = LicenseService()) {
+        self.service = service
+        self.state = service.currentState()
+    }
+
+    var gatewayControlsEnabled: Bool {
+        state.allowsGatewayControl
+    }
+
+    var billingGateEnabled: Bool {
+        get {
+            state.billingGateEnabled
+        }
+        set {
+            service.setBillingGateEnabled(newValue)
+            refresh()
+        }
+    }
+
+    func refresh() {
+        state = service.currentState()
+    }
+
+    func activate() {
+        activationMessage = nil
+        activationError = nil
+
+        do {
+            state = try service.activate(key: licenseKeyInput)
+            licenseKeyInput = ""
+            activationMessage = "授权已生效。"
+        } catch {
+            activationError = error.localizedDescription
+        }
+    }
+}

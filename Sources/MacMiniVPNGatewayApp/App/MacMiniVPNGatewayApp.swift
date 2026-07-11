@@ -12,10 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MacMiniVPNGatewayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = GatewayStore()
+    @StateObject private var licenseStore = LicenseStore()
 
     var body: some Scene {
         WindowGroup("Mac OS软路由") {
-            ContentView(store: store)
+            ContentView(store: store, licenseStore: licenseStore)
                 .frame(minWidth: 820, minHeight: 620)
         }
         .commands {
@@ -28,7 +29,7 @@ struct MacMiniVPNGatewayApp: App {
         }
 
         Settings {
-            SettingsView(store: store)
+            SettingsView(store: store, licenseStore: licenseStore)
                 .frame(width: 560)
                 .padding()
         }

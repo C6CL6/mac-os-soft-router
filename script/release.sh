@@ -100,7 +100,7 @@ PLIST
   "$APP_BUNDLE"
 
 /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
-/usr/sbin/spctl --assess --type execute --verbose "$APP_BUNDLE"
+echo "app code signature verified; Gatekeeper assessment runs on final notarized pkg/dmg"
 
 DEVELOPER_ID_INSTALLER="$INSTALLER_IDENTITY" "$ROOT_DIR/script/package_installer.sh"
 require_file "$PKG_PATH"
@@ -113,6 +113,14 @@ hdiutil create \
   -format UDZO \
   "$DMG_PATH"
 
+/usr/bin/codesign \
+  --force \
+  --timestamp \
+  --sign "$APP_IDENTITY" \
+  "$DMG_PATH"
+
+/usr/bin/codesign --verify --verbose "$DMG_PATH"
+
 if [ "$SKIP_NOTARIZE" != "1" ]; then
   xcrun notarytool submit "$PKG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$PKG_PATH"
@@ -124,8 +132,12 @@ if [ "$SKIP_NOTARIZE" != "1" ]; then
 fi
 
 pkgutil --check-signature "$PKG_PATH"
-spctl --assess --type install --verbose "$PKG_PATH"
-spctl --assess --type open --verbose "$DMG_PATH"
+if [ "$SKIP_NOTARIZE" != "1" ]; then
+  spctl --assess --type install --verbose "$PKG_PATH"
+  spctl --assess --type open --context context:primary-signature --verbose "$DMG_PATH"
+else
+  echo "skipping Gatekeeper pkg/dmg assessment because SKIP_NOTARIZE=1"
+fi
 
 echo "release artifacts:"
 echo "$APP_BUNDLE"

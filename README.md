@@ -10,7 +10,7 @@ For local development on this Mac, the app falls back to:
 
 For installed distribution on another Mac, the installer places the runtime at:
 
-`/Library/Application Support/Mac OS软路由/runtime`
+`/Library/Application Support/Mac Mini VPN Gateway/runtime`
 
 The app prefers the installed distribution path when it exists. It does not
 rename or migrate the current local runtime directory.
@@ -38,6 +38,66 @@ Then create a local unsigned installer package:
 The unsigned pkg is useful for local inspection only:
 
 `dist/Mac OS软路由-unsigned.pkg`
+
+## Local / Internal DMG-PKG Build
+
+While Apple notarization is pending, build a local installer bundle:
+
+```bash
+./script/build_local_distribution.sh
+```
+
+This creates:
+
+- `dist/local/Mac OS软路由.pkg` when Developer ID certificates are available
+- `dist/local/Mac OS软路由.dmg`
+- `dist/local/MacOSSoftRouter-Local.dmg`
+- `dist/local/README-LOCAL-INSTALL.txt`
+
+Use this for this Mac or trusted internal testing. It is not a public release
+until Apple notarization is accepted and stapled.
+
+## Offsite Paid Edition
+
+This branch includes a first paid-edition gate for offsite distribution.
+
+Commercial behavior:
+
+- First launch starts a **15-day free trial**.
+- After trial expiry, gateway control actions are locked until a valid license
+  key is entered.
+- Read-only status, diagnostics, logs, and help remain visible.
+- The owner can disable the paid gate locally through the administrator switch.
+
+Paid plans:
+
+| Plan | Price | Duration |
+|---|---:|---:|
+| `ten` | 4.8 yuan | 10 days |
+| `month` | 9.8 yuan | 30 days |
+| `quarter` | 19.8 yuan | 90 days |
+| `year` | 59.8 yuan | 365 days |
+
+Generate a license key after offsite payment:
+
+```bash
+./script/generate_license_key.sh month
+./script/generate_license_key.sh year 2026-07-09
+```
+
+The customer enters the generated key in the app's **授权** page.
+
+### Administrator Billing Switch
+
+The app has an owner/admin switch:
+
+- Location: app **授权** page and macOS **Settings** window.
+- Label: `启用收费限制`.
+- On: trial/license rules are enforced.
+- Off: this Mac is manually allowed, even after the trial expires.
+
+This is useful for your own machine, demos, internal testing, customer support,
+or manually giving someone temporary access.
 
 ## Public Release
 
@@ -78,9 +138,9 @@ pkg and dmg to Apple notarization, staples tickets, and runs Gatekeeper checks.
 - `dist/Mac OS软路由.dmg`
 - `dist/Mac OS软路由.pkg` when built through `script/release.sh`
 
-The app is ad-hoc signed for local use, but it is not Apple-notarized. Other
-Macs may still show Gatekeeper warnings unless `script/release.sh` is run with
-valid Developer ID certificates and notarization credentials.
+Local builds may be ad-hoc signed or Developer ID signed without notarization.
+Other Macs may still show Gatekeeper warnings unless `script/release.sh`
+finishes notarization and stapler validation.
 
 ## Safety
 

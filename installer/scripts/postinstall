@@ -20,7 +20,7 @@ cat >"/Library/Application Support/Mac Mini VPN Gateway/README-INSTALLED.txt" <<
 Mac Mini VPN Gateway has been installed.
 
 App:
-/Applications/Mac Mini VPN Gateway.app
+/Applications/Mac OS软路由.app
 
 Runtime:
 $RUNTIME_DIR
