@@ -573,10 +573,10 @@ final class GatewayServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(run.overallStatus, .ok)
-        XCTAssertEqual(run.summaryTitle, "状态正常")
+        XCTAssertEqual(run.summaryTitle, "网络可用")
     }
 
-    func testDiagnosticRunSummaryKeepsIPv6RiskSeparateFromOverallStatus() {
+    func testDiagnosticRunSummaryRequiresActionForIPv6Risk() {
         let run = DiagnosticRun(
             status: GatewayStatus(rawOutput: """
             LAN interface: en0
@@ -593,8 +593,39 @@ final class GatewayServiceTests: XCTestCase {
             detailedOutput: ""
         )
 
+        XCTAssertEqual(run.overallStatus, .failed)
+        XCTAssertEqual(run.summaryTitle, "需要处理")
+    }
+
+    func testDiagnosticRunIgnoresPingFailureWhenCoreNetworkWorks() {
+        let run = DiagnosticRun(
+            status: GatewayStatus(rawOutput: """
+            LAN interface: en0
+            LAN IP:        192.168.2.66
+            == VPN route for 8.8.8.8 ==
+               interface: utun4
+            net.inet.ip.forwarding: 1
+            """),
+            latencyResults: [
+                LatencyResult(target: "1.1.1.1", averageLatencyMs: nil, packetLossPercent: 100, status: .failed, rawOutput: "100% packet loss"),
+                LatencyResult(target: "8.8.8.8", averageLatencyMs: nil, packetLossPercent: 100, status: .failed, rawOutput: "100% packet loss")
+            ],
+            dnsResults: [
+                DNSResult(domain: "apple.com", resolvedAddress: "17.253.144.10", elapsedMs: 2342, status: .ok, rawOutput: ""),
+                DNSResult(domain: "youtube.com", resolvedAddress: "142.251.218.142", elapsedMs: 2417, status: .ok, rawOutput: "")
+            ],
+            downloadResult: DownloadSpeedResult(url: URL(string: "https://example.com/test.bin")!, bytes: 5_000_000, elapsedSeconds: 3.73, status: .ok, message: "完成"),
+            uploadResult: UploadSpeedResult(url: URL(string: "https://example.com/upload")!, bytes: 1_000_000, elapsedSeconds: 2.16, status: .ok, message: "完成"),
+            ipv6Risk: IPv6RiskResult(hasDefaultRoute: false, status: .ok, message: "未检测到 IPv6 默认路由"),
+            detailedOutput: ""
+        )
+
         XCTAssertEqual(run.overallStatus, .ok)
-        XCTAssertEqual(run.summaryTitle, "状态正常")
+        XCTAssertEqual(run.summaryTitle, "网络可用")
+        XCTAssertTrue(run.summaryMessage.contains("延迟测试未返回"))
+        XCTAssertEqual(run.latencyResults.first?.latencyText, "未返回")
+        XCTAssertEqual(run.latencyResults.first?.displayStatus, .unknown)
+        XCTAssertTrue(run.latencyResults.first?.diagnosticMessage.contains("可忽略") == true)
     }
 
 
@@ -655,7 +686,7 @@ final class GatewayServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(run.overallStatus, .failed)
-        XCTAssertEqual(run.summaryTitle, "无法完成诊断")
+        XCTAssertEqual(run.summaryTitle, "需要处理")
     }
 
 

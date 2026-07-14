@@ -102,8 +102,8 @@ struct DiagnosticsView: View {
                 resultCard(
                     title: "延迟 \(result.target)",
                     value: result.latencyText,
-                    subtitle: "丢包 \(result.packetLossText)",
-                    status: result.status,
+                    subtitle: result.diagnosticMessage,
+                    status: result.displayStatus,
                     icon: "timer",
                     isRefreshing: store.rerunningDiagnosticItems.contains("latency:\(result.target)")
                 ) {
@@ -160,7 +160,7 @@ struct DiagnosticsView: View {
             }
             resultCard(
                 title: "IPv6 绕路风险",
-                value: run.ipv6Risk.status == .warning ? "需要关注" : "未发现",
+                value: run.ipv6Risk.status == .warning ? "需要处理" : "未发现",
                 subtitle: run.ipv6Risk.message,
                 status: run.ipv6Risk.status,
                 icon: "point.3.filled.connected.trianglepath.dotted",

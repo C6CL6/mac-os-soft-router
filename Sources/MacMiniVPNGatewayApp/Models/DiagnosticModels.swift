@@ -11,11 +11,11 @@ enum DiagnosticStatus: String, Equatable {
         case .ok:
             return "正常"
         case .warning:
-            return "需关注"
+            return "需要处理"
         case .failed:
-            return "无法判断"
+            return "需要处理"
         case .unknown:
-            return "未检测"
+            return "无法检测"
         }
     }
 }
@@ -37,13 +37,24 @@ struct LatencyResult: Equatable, Identifiable {
     let rawOutput: String
 
     var latencyText: String {
-        guard let averageLatencyMs else { return "未知" }
+        guard let averageLatencyMs else { return "未返回" }
         return String(format: "%.1f ms", averageLatencyMs)
     }
 
     var packetLossText: String {
-        guard let packetLossPercent else { return "未知" }
+        guard let packetLossPercent else { return "未返回" }
         return String(format: "%.0f%%", packetLossPercent)
+    }
+
+    var displayStatus: DiagnosticStatus {
+        status == .failed ? .unknown : status
+    }
+
+    var diagnosticMessage: String {
+        if averageLatencyMs == nil || packetLossPercent == 100 || status == .failed {
+            return "ping 未返回；如果 DNS、下载和上传正常，可忽略。"
+        }
+        return "丢包 \(packetLossText)"
     }
 }
 
@@ -134,11 +145,15 @@ struct DiagnosticRun: Equatable {
         if status.health == .inactive {
             return .failed
         }
-        let checks = latencyResults.map(\.status) + dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, uploadResult?.status ?? .unknown]
-        if checks.contains(.failed) {
+
+        let coreChecks = dnsResults.map(\.status) + [downloadResult?.status ?? .unknown, uploadResult?.status ?? .unknown]
+        if coreChecks.contains(.failed) || ipv6Risk.status == .warning {
             return .failed
         }
-        if status.health == .partial || checks.contains(.warning) || checks.contains(.unknown) {
+        if status.health == .partial || coreChecks.contains(.warning) {
+            return .failed
+        }
+        if coreChecks.contains(.unknown) {
             return .warning
         }
         return .ok
@@ -147,11 +162,11 @@ struct DiagnosticRun: Equatable {
     var summaryTitle: String {
         switch overallStatus {
         case .ok:
-            return "状态正常"
+            return "网络可用"
         case .warning:
-            return "可用但需关注"
+            return "无法检测"
         case .failed:
-            return "无法完成诊断"
+            return "需要处理"
         case .unknown:
             return "尚未检测"
         }
@@ -160,11 +175,14 @@ struct DiagnosticRun: Equatable {
     var summaryMessage: String {
         switch overallStatus {
         case .ok:
-            return "VPN、转发、DNS、延迟、下载和上传测速基本可用。"
+            if latencyResults.contains(where: { $0.status != .ok }) {
+                return "DNS、下载和上传测试正常。延迟测试未返回时，通常是 VPN 或目标服务器屏蔽 ping，不影响正常访问。"
+            }
+            return "VPN、转发、DNS、下载和上传测速基本可用。"
         case .warning:
-            return "核心链路可用，但有检查项需要关注，请查看下方结果。"
+            return "部分检测没有返回结果。请重新检测；如果反复出现，再检查 VPN 和网络连接。"
         case .failed:
-            return "无法完整判断网络质量，可能存在关键链路异常或测速目标不可用。"
+            return "发现需要处理的问题。请按异常卡片里的说明调整后重新检测。"
         case .unknown:
             return "尚未完成诊断。"
         }
