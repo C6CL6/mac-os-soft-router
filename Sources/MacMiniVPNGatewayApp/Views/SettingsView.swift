@@ -6,6 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            #if INTERNAL_BUILD
             Section("授权与收费") {
                 Toggle("启用收费限制", isOn: Binding(
                     get: { licenseStore.billingGateEnabled },
@@ -15,6 +16,7 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            #endif
 
             Section("网关运行目录") {
                 TextField("Gateway path", text: $store.gatewayPath)

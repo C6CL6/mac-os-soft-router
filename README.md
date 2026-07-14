@@ -67,7 +67,8 @@ Commercial behavior:
 - After trial expiry, gateway control actions are locked until a valid license
   key is entered.
 - Read-only status, diagnostics, logs, and help remain visible.
-- The owner can disable the paid gate locally through the administrator switch.
+- Public builds do not expose an administrator switch and ignore billing-gate
+  overrides left by older versions.
 
 Paid plans:
 
@@ -87,17 +88,18 @@ Generate a license key after offsite payment:
 
 The customer enters the generated key in the app's **授权** page.
 
-### Administrator Billing Switch
+### Internal Owner Build
 
-The app has an owner/admin switch:
+The administrator billing switch is compiled only into explicit internal builds.
+Run an internal development build with:
 
-- Location: app **授权** page and macOS **Settings** window.
-- Label: `启用收费限制`.
-- On: trial/license rules are enforced.
-- Off: this Mac is manually allowed, even after the trial expires.
+```bash
+swift run -Xswiftc -DINTERNAL_BUILD MacMiniVPNGatewayApp
+```
 
-This is useful for your own machine, demos, internal testing, customer support,
-or manually giving someone temporary access.
+In that build, the `启用收费限制` switch appears on the app **授权** page and
+macOS **Settings** window. Default builds and release builds omit this UI and
+force billing enforcement on. Do not distribute an internal build to customers.
 
 ## Public Release
 
@@ -122,6 +124,9 @@ After replacing the example values, build the signed and notarized release:
 ```bash
 ./script/release.sh
 ```
+
+`script/release.sh` never passes `INTERNAL_BUILD`; its output is always the
+public paid build.
 
 The release script creates:
 

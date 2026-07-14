@@ -8,7 +8,9 @@ struct LicenseView: View {
             header
             planGrid
             activationPanel
+            #if INTERNAL_BUILD
             adminPanel
+            #endif
         }
     }
 
@@ -96,6 +98,7 @@ struct LicenseView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    #if INTERNAL_BUILD
     private var adminPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("管理员控制")
@@ -116,4 +119,5 @@ struct LicenseView: View {
                 .stroke(DashboardPalette.warning.opacity(0.28), lineWidth: 1)
         )
     }
+    #endif
 }

@@ -28,6 +28,21 @@ final class LicenseServiceTests: XCTestCase {
         XCTAssertEqual(expired.title, "试用已结束")
     }
 
+    #if !INTERNAL_BUILD
+    func testPublicBuildIgnoresPersistedBillingGateOverride() {
+        let defaults = makeDefaults()
+        defaults.set(false, forKey: "license.billingGateEnabled")
+        let service = LicenseService(defaults: defaults)
+        _ = service.currentState(now: date("2026-07-09"))
+
+        let state = service.currentState(now: date("2026-07-25"))
+
+        XCTAssertTrue(state.billingGateEnabled)
+        XCTAssertFalse(state.allowsGatewayControl)
+        XCTAssertEqual(state.title, "试用已结束")
+    }
+    #endif
+
     func testValidLicenseKeyAllowsGatewayControlAfterTrialExpiry() throws {
         let defaults = makeDefaults()
         let service = LicenseService(defaults: defaults)
@@ -49,7 +64,7 @@ final class LicenseServiceTests: XCTestCase {
         }
     }
 
-    func testAdminCanDisableBillingGate() {
+    func testBillingOverrideMatchesBuildConfiguration() {
         let defaults = makeDefaults()
         let service = LicenseService(defaults: defaults)
         _ = service.currentState(now: date("2026-07-09"))
@@ -57,9 +72,15 @@ final class LicenseServiceTests: XCTestCase {
 
         let state = service.currentState(now: date("2026-07-25"))
 
+        #if INTERNAL_BUILD
         XCTAssertFalse(state.billingGateEnabled)
         XCTAssertTrue(state.allowsGatewayControl)
         XCTAssertEqual(state.title, "管理员已关闭收费")
+        #else
+        XCTAssertTrue(state.billingGateEnabled)
+        XCTAssertFalse(state.allowsGatewayControl)
+        XCTAssertEqual(state.title, "试用已结束")
+        #endif
     }
 
     private func makeDefaults() -> UserDefaults {

@@ -220,12 +220,18 @@ final class LicenseService {
 
     var billingGateEnabled: Bool {
         get {
+            guard BuildConfiguration.allowsBillingOverride else {
+                return true
+            }
             if defaults.object(forKey: billingGateEnabledKey) == nil {
                 return true
             }
             return defaults.bool(forKey: billingGateEnabledKey)
         }
         set {
+            guard BuildConfiguration.allowsBillingOverride else {
+                return
+            }
             defaults.set(newValue, forKey: billingGateEnabledKey)
         }
     }
