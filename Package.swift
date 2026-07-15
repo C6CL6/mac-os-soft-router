@@ -29,6 +29,11 @@ let package = Package(
             path: "Sources/LicenseIssuer"
         ),
         .executableTarget(
+            name: "TestPaymentKeyTool",
+            dependencies: ["TestPaymentCore"],
+            path: "Sources/TestPaymentKeyTool"
+        ),
+        .executableTarget(
             name: "MacMiniVPNGatewayApp",
             dependencies: ["LicenseCore"],
             path: "Sources/MacMiniVPNGatewayApp"

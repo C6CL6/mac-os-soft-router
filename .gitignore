@@ -2,3 +2,4 @@
 .DS_Store
 dist/
 private/
+.local-test-payment/
