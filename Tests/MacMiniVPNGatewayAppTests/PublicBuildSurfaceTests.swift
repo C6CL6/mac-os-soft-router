@@ -20,6 +20,19 @@ final class PublicBuildSurfaceTests: XCTestCase {
         XCTAssertTrue(licenseView.contains("剩余试用"))
     }
 
+    func testTestPaymentControlsAreCompilerGated() throws {
+        let licenseView = try source("Sources/MacMiniVPNGatewayApp/Views/LicenseView.swift")
+        let publicKey = try source("Sources/MacMiniVPNGatewayApp/Configuration/LicensePublicKey.swift")
+        let licenseService = try source("Sources/MacMiniVPNGatewayApp/Services/LicenseService.swift")
+
+        XCTAssertTrue(licenseView.contains("#if TEST_PAYMENT"))
+        XCTAssertTrue(licenseView.contains("打开测试收银台"))
+        XCTAssertTrue(publicKey.contains("#if TEST_PAYMENT"))
+        XCTAssertTrue(publicKey.contains("TestLicensePublicKey.publicKey"))
+        XCTAssertTrue(licenseService.contains("com.a-tube.mac-mini-vpn-gateway.license.test-payment"))
+        XCTAssertTrue(licenseService.contains("#if TEST_PAYMENT"))
+    }
+
     private func source(_ relativePath: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
