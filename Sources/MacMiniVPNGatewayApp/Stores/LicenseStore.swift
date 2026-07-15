@@ -10,6 +10,27 @@ final class LicenseStore: ObservableObject {
 
     private let service: LicenseService
 
+    #if ALIPAY_SANDBOX_PAYMENT
+    @Published private(set) var alipaySandboxConfigurationError: String?
+    private let alipaySandboxPaymentClient: PaymentClientProtocol?
+
+    lazy var alipaySandboxPaymentStore: TestPaymentPurchaseStore? = {
+        guard let alipaySandboxPaymentClient else { return nil }
+        return TestPaymentPurchaseStore(
+            client: alipaySandboxPaymentClient,
+            machineCode: state.machineCode,
+            authorizationRequest: { [weak self] in self?.service.authorizationRequest() ?? "" },
+            activate: { [weak self] key in
+                guard let self else { return }
+                self.state = try self.service.activate(key: key)
+                self.activationMessage = "支付宝沙箱授权已自动生效。"
+                self.activationError = nil
+            },
+            openURL: { NSWorkspace.shared.open($0) }
+        )
+    }()
+    #endif
+
     #if TEST_PAYMENT
     lazy var testPaymentStore = TestPaymentPurchaseStore(
         machineCode: state.machineCode,
@@ -27,6 +48,14 @@ final class LicenseStore: ObservableObject {
     init(service: LicenseService = LicenseService()) {
         self.service = service
         self.state = service.currentState()
+        #if ALIPAY_SANDBOX_PAYMENT
+        do {
+            alipaySandboxPaymentClient = PaymentClient(baseURL: try PaymentServiceConfiguration().baseURL)
+        } catch {
+            alipaySandboxPaymentClient = nil
+            alipaySandboxConfigurationError = error.localizedDescription
+        }
+        #endif
     }
 
     var gatewayControlsEnabled: Bool {

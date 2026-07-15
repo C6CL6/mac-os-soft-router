@@ -81,16 +81,21 @@ final class LicenseService {
 
     convenience init(defaults: UserDefaults = .standard) {
         let machineCode = MachineIdentity.currentCode()
-        #if TEST_PAYMENT
+        #if ALIPAY_SANDBOX_PAYMENT
+        let persistenceService = "com.a-tube.mac-mini-vpn-gateway.license.alipay-sandbox"
+        let publicKey = SandboxCloudLicensePublicKey.publicKey
+        #elseif TEST_PAYMENT
         let persistenceService = "com.a-tube.mac-mini-vpn-gateway.license.test-payment"
+        let publicKey = LicensePublicKey.publicKey
         #else
         let persistenceService = "com.a-tube.mac-mini-vpn-gateway.license"
+        let publicKey = LicensePublicKey.publicKey
         #endif
         self.init(
             defaults: defaults,
             machineCode: machineCode,
             persistence: KeychainLicensePersistence(service: persistenceService, machineCode: machineCode),
-            publicKey: LicensePublicKey.publicKey
+            publicKey: publicKey
         )
     }
 

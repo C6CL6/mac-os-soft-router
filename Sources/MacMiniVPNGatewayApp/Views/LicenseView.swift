@@ -13,7 +13,11 @@ struct LicenseView: View {
             header
             planGrid
             #if ALIPAY_SANDBOX_PAYMENT
-            EmptyView()
+            if let store = licenseStore.alipaySandboxPaymentStore {
+                AlipaySandboxPaymentPanel(store: store)
+            } else if let configurationError = licenseStore.alipaySandboxConfigurationError {
+                AlipaySandboxConfigurationErrorPanel(error: configurationError)
+            }
             #elseif TEST_PAYMENT
             TestPaymentPanel(store: licenseStore.testPaymentStore)
             advancedSupportPanel
@@ -195,6 +199,93 @@ struct LicenseView: View {
     }
     #endif
 }
+
+#if ALIPAY_SANDBOX_PAYMENT
+private struct AlipaySandboxPaymentPanel: View {
+    @ObservedObject var store: TestPaymentPurchaseStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("支付宝沙箱", systemImage: "creditcard")
+                    .font(.headline)
+                Spacer()
+                Text("不会产生真实扣款")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Picker("沙箱套餐", selection: $store.selectedPlan) {
+                ForEach(LicensePlan.allCases) { plan in
+                    Text("\(plan.localizedName) · \(plan.priceText)").tag(plan)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            HStack(spacing: 10) {
+                Button {
+                    store.startPurchase()
+                } label: {
+                    Label("打开支付宝沙箱收银台", systemImage: "safari")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(store.phase == .creating || store.phase == .waiting)
+
+                if store.checkoutURL != nil {
+                    Button {
+                        store.reopenCheckout()
+                    } label: {
+                        Label("重新打开", systemImage: "arrow.up.forward.app")
+                    }
+                }
+                if store.phase == .waiting {
+                    Button {
+                        store.cancelWaiting()
+                    } label: {
+                        Label("停止等待", systemImage: "xmark")
+                    }
+                }
+                if store.phase == .creating || store.phase == .waiting {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer()
+            }
+
+            if !store.message.isEmpty {
+                Text(store.message)
+                    .font(.callout)
+                    .foregroundStyle(store.phase == .failed ? DashboardPalette.brick : .secondary)
+            }
+        }
+        .padding(14)
+        .background(DashboardPalette.surface.opacity(0.82))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(DashboardPalette.line.opacity(0.32), lineWidth: 1))
+        .onAppear { store.resumePendingOrder() }
+    }
+}
+
+private struct AlipaySandboxConfigurationErrorPanel: View {
+    let error: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("支付宝沙箱", systemImage: "creditcard")
+                .font(.headline)
+            Text("不会产生真实扣款")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(error)
+                .font(.callout)
+                .foregroundStyle(DashboardPalette.brick)
+        }
+        .padding(14)
+        .background(DashboardPalette.surface.opacity(0.82))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(DashboardPalette.line.opacity(0.32), lineWidth: 1))
+    }
+}
+#endif
 
 #if TEST_PAYMENT
 private struct TestPaymentPanel: View {
