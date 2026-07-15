@@ -62,4 +62,32 @@ final class LicenseCodecTests: XCTestCase {
         XCTAssertEqual(decoded, request)
         XCTAssertTrue(encoded.hasPrefix("MOSRREQ1."))
     }
+
+    func testVerifiesCloudLicenseInteropFixture() throws {
+        let fixture = try cloudInteropFixture()
+        let publicKeyData = try XCTUnwrap(Data(base64Encoded: fixture.publicKeyX963Base64))
+        let publicKey = try P256.Signing.PublicKey(x963Representation: publicKeyData)
+
+        XCTAssertEqual(try LicenseCodec.verify(fixture.license, publicKey: publicKey), fixture.payload)
+    }
+
+    private func cloudInteropFixture() throws -> CloudLicenseInteropFixture {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let macRepositoryURL = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixtureURL = macRepositoryURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("worktrees/atube-lab-alipay-sandbox/netlify/tests/payment/fixtures/license-interop.json")
+
+        let data = try Data(contentsOf: fixtureURL)
+        return try JSONDecoder().decode(CloudLicenseInteropFixture.self, from: data)
+    }
+}
+
+private struct CloudLicenseInteropFixture: Decodable {
+    let publicKeyX963Base64: String
+    let license: String
+    let payload: SignedLicensePayload
 }
