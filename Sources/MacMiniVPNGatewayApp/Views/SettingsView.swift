@@ -6,7 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            #if INTERNAL_BUILD
+            #if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT
             Section("授权与收费") {
                 Toggle("启用收费限制", isOn: Binding(
                     get: { licenseStore.billingGateEnabled },

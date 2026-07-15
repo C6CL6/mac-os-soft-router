@@ -2,6 +2,7 @@ import Foundation
 
 public enum PaymentOrderStatus: String, Codable, Equatable, Sendable {
     case pending
+    case paid
     case licensed
     case failed
     case cancelled
@@ -25,13 +26,22 @@ public struct CreatePaymentOrderRequest: Codable, Equatable, Sendable {
 public struct CreatePaymentOrderResponse: Codable, Equatable, Sendable {
     public let orderID: String
     public let checkoutURL: URL
+    public let statusToken: String
     public let planName: String
     public let priceText: String
     public let status: PaymentOrderStatus
 
-    public init(orderID: String, checkoutURL: URL, planName: String, priceText: String, status: PaymentOrderStatus) {
+    public init(
+        orderID: String,
+        checkoutURL: URL,
+        statusToken: String,
+        planName: String,
+        priceText: String,
+        status: PaymentOrderStatus
+    ) {
         self.orderID = orderID
         self.checkoutURL = checkoutURL
+        self.statusToken = statusToken
         self.planName = planName
         self.priceText = priceText
         self.status = status

@@ -26,9 +26,7 @@ final class TestPaymentPurchaseStore: ObservableObject {
     private let openURL: (URL) -> Void
     private let sleep: (UInt64) async throws -> Void
     private let maxPollAttempts: Int
-    private let defaults: UserDefaults
-    private let orderIDKey = "testPayment.pendingOrderID"
-    private let checkoutURLKey = "testPayment.checkoutURL"
+    private let pendingPaymentPersistence: PendingPaymentPersistence
     private var purchaseTask: Task<Void, Never>?
 
     init(
@@ -39,7 +37,7 @@ final class TestPaymentPurchaseStore: ObservableObject {
         openURL: @escaping (URL) -> Void,
         sleep: @escaping (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) },
         maxPollAttempts: Int = 300,
-        defaults: UserDefaults = .standard
+        pendingPaymentPersistence: PendingPaymentPersistence = KeychainPendingPaymentPersistence()
     ) {
         self.client = client
         self.machineCode = machineCode
@@ -48,9 +46,11 @@ final class TestPaymentPurchaseStore: ObservableObject {
         self.openURL = openURL
         self.sleep = sleep
         self.maxPollAttempts = maxPollAttempts
-        self.defaults = defaults
-        pendingOrderID = defaults.string(forKey: orderIDKey)
-        checkoutURL = defaults.string(forKey: checkoutURLKey).flatMap(URL.init(string:))
+        self.pendingPaymentPersistence = pendingPaymentPersistence
+        if let pendingPayment = pendingPaymentPersistence.pendingPayment {
+            pendingOrderID = pendingPayment.orderID
+            checkoutURL = pendingPayment.checkoutURL
+        }
     }
 
     func startPurchase() {
@@ -61,7 +61,7 @@ final class TestPaymentPurchaseStore: ObservableObject {
 
     func performPurchase(plan: LicensePlan) async {
         phase = .creating
-        message = "正在创建测试订单…"
+        message = creatingMessage
         do {
             let request = CreatePaymentOrderRequest(
                 authorizationRequest: authorizationRequest(),
@@ -70,9 +70,9 @@ final class TestPaymentPurchaseStore: ObservableObject {
                 clientRequestID: UUID().uuidString.lowercased()
             )
             let order = try await client.createOrder(request)
-            savePending(orderID: order.orderID, checkoutURL: order.checkoutURL)
+            savePending(order)
             openURL(order.checkoutURL)
-            try await poll(orderID: order.orderID)
+            try await poll(orderID: order.orderID, statusToken: order.statusToken)
         } catch is CancellationError {
             phase = .cancelled
             message = "已停止等待付款结果。"
@@ -83,11 +83,11 @@ final class TestPaymentPurchaseStore: ObservableObject {
     }
 
     func resumePendingOrder() {
-        guard let pendingOrderID else { return }
+        guard let pendingPayment = pendingPaymentPersistence.pendingPayment else { return }
         purchaseTask?.cancel()
         purchaseTask = Task {
             do {
-                try await poll(orderID: pendingOrderID)
+                try await poll(orderID: pendingPayment.orderID, statusToken: pendingPayment.statusToken)
             } catch {
                 phase = .failed
                 message = error.localizedDescription
@@ -107,17 +107,18 @@ final class TestPaymentPurchaseStore: ObservableObject {
         message = "已停止等待，测试订单本身未被修改。"
     }
 
-    private func poll(orderID: String) async throws {
+    private func poll(orderID: String, statusToken: String) async throws {
         phase = .waiting
-        message = "等待浏览器中的测试付款结果…"
+        message = waitingMessage
         for _ in 0..<maxPollAttempts {
             try Task.checkCancellation()
-            let result = try await client.fetchStatus(orderID: orderID)
+            let result = try await client.fetchStatus(orderID: orderID, statusToken: statusToken)
             guard result.machineCode == machineCode else {
                 throw PaymentClientError.server("订单机器码与本机不匹配，已拒绝激活。")
             }
             switch result.status {
-            case .pending:
+            case .pending, .paid:
+                if result.status == .paid { message = result.message }
                 try await sleep(2_000_000_000)
             case .licensed:
                 guard let license = result.licenseKey else { throw PaymentClientError.invalidResponse }
@@ -147,17 +148,39 @@ final class TestPaymentPurchaseStore: ObservableObject {
         message = "等待付款结果超时，可以重新打开收银台或重新下单。"
     }
 
-    private func savePending(orderID: String, checkoutURL: URL) {
-        pendingOrderID = orderID
-        self.checkoutURL = checkoutURL
-        defaults.set(orderID, forKey: orderIDKey)
-        defaults.set(checkoutURL.absoluteString, forKey: checkoutURLKey)
+    private var creatingMessage: String {
+        #if ALIPAY_SANDBOX_PAYMENT
+        "正在创建支付宝沙箱订单…"
+        #elseif TEST_PAYMENT
+        "正在创建测试订单…"
+        #else
+        "正在创建支付订单…"
+        #endif
+    }
+
+    private var waitingMessage: String {
+        #if ALIPAY_SANDBOX_PAYMENT
+        "等待支付宝沙箱付款结果…"
+        #elseif TEST_PAYMENT
+        "等待浏览器中的测试付款结果…"
+        #else
+        "等待浏览器中的付款结果…"
+        #endif
+    }
+
+    private func savePending(_ order: CreatePaymentOrderResponse) {
+        pendingOrderID = order.orderID
+        checkoutURL = order.checkoutURL
+        pendingPaymentPersistence.pendingPayment = PendingPayment(
+            orderID: order.orderID,
+            statusToken: order.statusToken,
+            checkoutURL: order.checkoutURL
+        )
     }
 
     private func clearPending() {
         pendingOrderID = nil
         checkoutURL = nil
-        defaults.removeObject(forKey: orderIDKey)
-        defaults.removeObject(forKey: checkoutURLKey)
+        pendingPaymentPersistence.removePendingPayment()
     }
 }

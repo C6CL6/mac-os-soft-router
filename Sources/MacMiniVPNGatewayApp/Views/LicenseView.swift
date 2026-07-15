@@ -12,14 +12,16 @@ struct LicenseView: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             planGrid
-            #if TEST_PAYMENT
+            #if ALIPAY_SANDBOX_PAYMENT
+            EmptyView()
+            #elseif TEST_PAYMENT
             TestPaymentPanel(store: licenseStore.testPaymentStore)
             advancedSupportPanel
             #else
             machineLicensePanel
             activationPanel
             #endif
-            #if INTERNAL_BUILD
+            #if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT
             adminPanel
             #endif
         }
@@ -170,7 +172,7 @@ struct LicenseView: View {
         NSPasteboard.general.setString(value, forType: .string)
     }
 
-    #if INTERNAL_BUILD
+    #if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT
     private var adminPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("管理员控制")

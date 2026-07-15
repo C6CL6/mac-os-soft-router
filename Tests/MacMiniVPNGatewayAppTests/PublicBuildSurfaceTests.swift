@@ -6,9 +6,9 @@ final class PublicBuildSurfaceTests: XCTestCase {
         let licenseView = try source("Sources/MacMiniVPNGatewayApp/Views/LicenseView.swift")
         let settingsView = try source("Sources/MacMiniVPNGatewayApp/Views/SettingsView.swift")
 
-        XCTAssertTrue(licenseView.contains("#if INTERNAL_BUILD\n            adminPanel\n            #endif"))
-        XCTAssertTrue(licenseView.contains("#if INTERNAL_BUILD\n    private var adminPanel"))
-        XCTAssertTrue(settingsView.contains("#if INTERNAL_BUILD\n            Section(\"授权与收费\")"))
+        XCTAssertTrue(licenseView.contains("#if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT\n            adminPanel\n            #endif"))
+        XCTAssertTrue(licenseView.contains("#if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT\n    private var adminPanel"))
+        XCTAssertTrue(settingsView.contains("#if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT\n            Section(\"授权与收费\")"))
     }
 
     func testLicenseViewExposesMachineBoundRequestWorkflow() throws {
@@ -39,6 +39,15 @@ final class PublicBuildSurfaceTests: XCTestCase {
         XCTAssertTrue(licenseView.contains("DisclosureGroup(\"高级支持\""))
         XCTAssertTrue(licenseView.contains("advancedSupportPanel\n            #else\n            machineLicensePanel\n            activationPanel\n            #endif"))
         XCTAssertTrue(licenseView.contains("默认不需要复制申请码或手动输入授权码"))
+    }
+
+    func testAlipaySandboxBuildDoesNotExposeManualAuthorizationPanels() throws {
+        let licenseView = try source("Sources/MacMiniVPNGatewayApp/Views/LicenseView.swift")
+        let settingsView = try source("Sources/MacMiniVPNGatewayApp/Views/SettingsView.swift")
+
+        XCTAssertTrue(licenseView.contains("#if ALIPAY_SANDBOX_PAYMENT\n            EmptyView()\n            #elseif TEST_PAYMENT"))
+        XCTAssertTrue(licenseView.contains("#if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT\n            adminPanel"))
+        XCTAssertTrue(settingsView.contains("#if INTERNAL_BUILD && !ALIPAY_SANDBOX_PAYMENT\n            Section(\"授权与收费\")"))
     }
 
     private func source(_ relativePath: String) throws -> String {

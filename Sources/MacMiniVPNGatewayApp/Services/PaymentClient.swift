@@ -3,18 +3,22 @@ import LicenseCore
 
 protocol PaymentClientProtocol: AnyObject {
     func createOrder(_ request: CreatePaymentOrderRequest) async throws -> CreatePaymentOrderResponse
-    func fetchStatus(orderID: String) async throws -> PaymentOrderStatusResponse
+    func fetchStatus(orderID: String, statusToken: String) async throws -> PaymentOrderStatusResponse
 }
 
 enum PaymentClientError: LocalizedError {
     case serviceUnavailable
+    case insecureCloudURL
+    case missingStatusToken
     case invalidResponse
     case server(String)
 
     var errorDescription: String? {
         switch self {
-        case .serviceUnavailable: return "本地测试支付服务未启动，请先运行服务后重试。"
-        case .invalidResponse: return "测试支付服务返回了无法识别的数据。"
+        case .serviceUnavailable: return "无法连接云端支付服务，请检查网络、服务地址后重试。"
+        case .insecureCloudURL: return "云端支付服务地址必须使用 HTTPS，请检查应用配置后重试。"
+        case .missingStatusToken: return "订单状态凭证缺失，无法安全查询付款结果，请重新下单。"
+        case .invalidResponse: return "支付服务返回了无法识别的数据，请稍后重试或重新下单。"
         case .server(let message): return message
         }
     }
@@ -39,6 +43,7 @@ final class PaymentClient: PaymentClientProtocol {
     }
 
     func createOrder(_ request: CreatePaymentOrderRequest) async throws -> CreatePaymentOrderResponse {
+        try validateBaseURL()
         var urlRequest = URLRequest(url: baseURL.appending(path: "api/v1/orders"))
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -46,9 +51,25 @@ final class PaymentClient: PaymentClientProtocol {
         return try await send(urlRequest, as: CreatePaymentOrderResponse.self)
     }
 
-    func fetchStatus(orderID: String) async throws -> PaymentOrderStatusResponse {
-        let request = URLRequest(url: baseURL.appending(path: "api/v1/orders/\(orderID)"))
+    func fetchStatus(orderID: String, statusToken: String) async throws -> PaymentOrderStatusResponse {
+        try validateBaseURL()
+        guard !statusToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PaymentClientError.missingStatusToken
+        }
+        var request = URLRequest(url: baseURL.appending(path: "api/v1/orders/\(orderID)"))
+        request.setValue("Bearer \(statusToken)", forHTTPHeaderField: "Authorization")
         return try await send(request, as: PaymentOrderStatusResponse.self)
+    }
+
+    private func validateBaseURL() throws {
+        guard !isCloudURL(baseURL) || baseURL.scheme?.lowercased() == "https" else {
+            throw PaymentClientError.insecureCloudURL
+        }
+    }
+
+    private func isCloudURL(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return true }
+        return host != "localhost" && host != "127.0.0.1" && host != "::1"
     }
 
     private func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {

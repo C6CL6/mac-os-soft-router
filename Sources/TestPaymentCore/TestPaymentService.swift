@@ -137,6 +137,7 @@ public actor TestPaymentService {
         CreatePaymentOrderResponse(
             orderID: order.orderID,
             checkoutURL: baseURL.appending(path: "checkout/\(order.orderID)"),
+            statusToken: "local-\(order.orderID)",
             planName: order.plan.localizedName,
             priceText: order.plan.priceText,
             status: order.status
@@ -158,6 +159,7 @@ public actor TestPaymentService {
     private static func message(for status: PaymentOrderStatus) -> String {
         switch status {
         case .pending: return "等待测试付款。"
+        case .paid: return "付款已确认，等待测试授权签发。"
         case .licensed: return "付款已确认，测试授权已签发。"
         case .failed: return "模拟付款失败，可以重新下单。"
         case .cancelled: return "订单已取消。"
