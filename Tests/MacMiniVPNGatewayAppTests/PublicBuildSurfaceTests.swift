@@ -33,6 +33,14 @@ final class PublicBuildSurfaceTests: XCTestCase {
         XCTAssertTrue(licenseService.contains("#if TEST_PAYMENT"))
     }
 
+    func testTestPaymentBuildHidesManualLicenseWorkflowUnderAdvancedSupport() throws {
+        let licenseView = try source("Sources/MacMiniVPNGatewayApp/Views/LicenseView.swift")
+
+        XCTAssertTrue(licenseView.contains("DisclosureGroup(\"高级支持\""))
+        XCTAssertTrue(licenseView.contains("advancedSupportPanel\n            #else\n            machineLicensePanel\n            activationPanel\n            #endif"))
+        XCTAssertTrue(licenseView.contains("默认不需要复制申请码或手动输入授权码"))
+    }
+
     private func source(_ relativePath: String) throws -> String {
         let repositoryRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

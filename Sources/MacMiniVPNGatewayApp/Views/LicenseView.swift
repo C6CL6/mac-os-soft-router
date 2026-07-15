@@ -4,6 +4,9 @@ import SwiftUI
 
 struct LicenseView: View {
     @ObservedObject var licenseStore: LicenseStore
+    #if TEST_PAYMENT
+    @State private var showsAdvancedSupport = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -11,14 +14,33 @@ struct LicenseView: View {
             planGrid
             #if TEST_PAYMENT
             TestPaymentPanel(store: licenseStore.testPaymentStore)
-            #endif
+            advancedSupportPanel
+            #else
             machineLicensePanel
             activationPanel
+            #endif
             #if INTERNAL_BUILD
             adminPanel
             #endif
         }
     }
+
+    #if TEST_PAYMENT
+    private var advancedSupportPanel: some View {
+        DisclosureGroup("高级支持", isExpanded: $showsAdvancedSupport) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("自动购买和激活失败时再使用。默认不需要复制申请码或手动输入授权码。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                machineLicensePanel
+                activationPanel
+            }
+            .padding(.top, 10)
+        }
+        .font(.headline)
+        .padding(.vertical, 4)
+    }
+    #endif
 
     private var machineLicensePanel: some View {
         VStack(alignment: .leading, spacing: 10) {
