@@ -63,9 +63,13 @@ This branch includes a first paid-edition gate for offsite distribution.
 
 Commercial behavior:
 
-- First launch starts a **15-day free trial**.
+- Each Mac receives one **15-day free trial**, persisted in the login Keychain.
+- Trial usage is counted by natural day. Reinstalling the app does not restart
+  the trial under normal use.
 - After trial expiry, gateway control actions are locked until a valid license
   key is entered.
+- Licenses are bound to the Mac machine code and signed with the owner's private
+  key. The app contains only the matching public key.
 - Read-only status, diagnostics, logs, and help remain visible.
 - Public builds do not expose an administrator switch and ignore billing-gate
   overrides left by older versions.
@@ -79,14 +83,38 @@ Paid plans:
 | `quarter` | 19.8 yuan | 90 days |
 | `year` | 59.8 yuan | 365 days |
 
-Generate a license key after offsite payment:
+### Issue A License
+
+The customer opens **授权**, then sends the value copied by **复制授权申请码**.
+Issue the purchased plan on the owner's Mac:
 
 ```bash
-./script/generate_license_key.sh month
-./script/generate_license_key.sh year 2026-07-09
+./script/issue_license.sh quarter 'MOSRREQ1....'
 ```
 
-The customer enters the generated key in the app's **授权** page.
+The customer enters the returned `MOSR2...` license in the app's **授权** page.
+The old `MOSR-...` shared-secret license format is intentionally unsupported.
+
+For a first purchase, the issued duration is:
+
+`paid plan days + unused portion of the one-time 15-day trial`
+
+For example, a 90-day purchase after 5 trial days produces 100 days. An active
+paid-license renewal extends from its current expiry and receives no additional
+trial bonus. The issuer also keeps a machine-code ledger in the owner's login
+Keychain, so removing an existing license from a customer Mac cannot grant the
+same device a second trial bonus.
+
+### Signing Key
+
+The production signing private key is stored in the owner's login Keychain. Its
+encrypted recovery backup is outside this repository:
+
+`/Volumes/长城/codex练习/mac-os-soft-router-license-private/license-private.backup`
+
+Keep the one-time recovery code separately. Never send the private key, backup,
+or recovery code to a customer. `script/generate_license_key.sh` is retained only
+to report that the legacy generator has been disabled.
 
 ### Internal Owner Build
 

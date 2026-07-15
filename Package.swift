@@ -5,16 +5,42 @@ let package = Package(
     name: "MacMiniVPNGatewayApp",
     platforms: [.macOS(.v14)],
     products: [
+        .library(name: "LicenseCore", targets: ["LicenseCore"]),
         .executable(name: "MacMiniVPNGatewayApp", targets: ["MacMiniVPNGatewayApp"])
     ],
     targets: [
+        .target(
+            name: "LicenseCore",
+            path: "Sources/LicenseCore"
+        ),
+        .target(
+            name: "LicenseIssuerCore",
+            dependencies: ["LicenseCore"],
+            path: "Sources/LicenseIssuerCore"
+        ),
+        .executableTarget(
+            name: "LicenseIssuer",
+            dependencies: ["LicenseCore", "LicenseIssuerCore"],
+            path: "Sources/LicenseIssuer"
+        ),
         .executableTarget(
             name: "MacMiniVPNGatewayApp",
+            dependencies: ["LicenseCore"],
             path: "Sources/MacMiniVPNGatewayApp"
         ),
         .testTarget(
+            name: "LicenseCoreTests",
+            dependencies: ["LicenseCore"],
+            path: "Tests/LicenseCoreTests"
+        ),
+        .testTarget(
+            name: "LicenseIssuerTests",
+            dependencies: ["LicenseCore", "LicenseIssuerCore"],
+            path: "Tests/LicenseIssuerTests"
+        ),
+        .testTarget(
             name: "MacMiniVPNGatewayAppTests",
-            dependencies: ["MacMiniVPNGatewayApp"],
+            dependencies: ["MacMiniVPNGatewayApp", "LicenseCore"],
             path: "Tests/MacMiniVPNGatewayAppTests"
         )
     ]

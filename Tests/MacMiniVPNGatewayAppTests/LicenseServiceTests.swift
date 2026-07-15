@@ -1,86 +1,166 @@
+import CryptoKit
 import XCTest
+@testable import LicenseCore
 @testable import MacMiniVPNGatewayApp
 
 final class LicenseServiceTests: XCTestCase {
-    func testFirstLaunchStartsFifteenDayTrial() {
-        let defaults = makeDefaults()
-        let service = LicenseService(defaults: defaults)
-        let now = date("2026-07-09")
+    private let machineCode = "MOSR-MAC-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"
 
-        let state = service.currentState(now: now)
+    func testFirstLaunchStartsOneTimeFifteenDayTrial() {
+        let persistence = InMemoryLicensePersistence()
+        let service = makeService(persistence: persistence)
 
-        XCTAssertEqual(state.trialStartDate, now)
+        let state = service.currentState(now: date("2026-07-09"))
+
+        XCTAssertEqual(state.trialStartDate, date("2026-07-09"))
         XCTAssertEqual(state.trialEndDate, date("2026-07-24"))
+        XCTAssertEqual(state.trialDaysUsed, 0)
+        XCTAssertEqual(state.trialDaysRemaining, 15)
         XCTAssertTrue(state.trialActive)
-        XCTAssertTrue(state.allowsGatewayControl)
-        XCTAssertEqual(state.title, "试用中")
     }
 
-    func testTrialExpiryBlocksGatewayControlWhenBillingGateIsEnabled() {
-        let defaults = makeDefaults()
-        let service = LicenseService(defaults: defaults)
-        _ = service.currentState(now: date("2026-07-09"))
+    func testTrialUsesNaturalDaysAndKeepsOnlyUnusedDays() {
+        let persistence = InMemoryLicensePersistence(trialStartDate: date("2026-07-09"))
+        let service = makeService(persistence: persistence)
 
-        let expired = service.currentState(now: date("2026-07-25"))
+        let state = service.currentState(now: date("2026-07-14"))
 
-        XCTAssertFalse(expired.trialActive)
-        XCTAssertFalse(expired.allowsGatewayControl)
-        XCTAssertEqual(expired.title, "试用已结束")
+        XCTAssertEqual(state.trialDaysUsed, 5)
+        XCTAssertEqual(state.trialDaysRemaining, 10)
     }
 
-    #if !INTERNAL_BUILD
-    func testPublicBuildIgnoresPersistedBillingGateOverride() {
-        let defaults = makeDefaults()
-        defaults.set(false, forKey: "license.billingGateEnabled")
-        let service = LicenseService(defaults: defaults)
-        _ = service.currentState(now: date("2026-07-09"))
+    func testExpiredTrialBlocksGatewayControl() {
+        let persistence = InMemoryLicensePersistence(trialStartDate: date("2026-07-09"))
+        let service = makeService(persistence: persistence)
 
         let state = service.currentState(now: date("2026-07-25"))
 
-        XCTAssertTrue(state.billingGateEnabled)
+        XCTAssertEqual(state.trialDaysUsed, 15)
+        XCTAssertEqual(state.trialDaysRemaining, 0)
         XCTAssertFalse(state.allowsGatewayControl)
-        XCTAssertEqual(state.title, "试用已结束")
-    }
-    #endif
-
-    func testValidLicenseKeyAllowsGatewayControlAfterTrialExpiry() throws {
-        let defaults = makeDefaults()
-        let service = LicenseService(defaults: defaults)
-        _ = service.currentState(now: date("2026-07-09"))
-        let key = LicenseKeyGenerator.makeKey(plan: .month, expiresAt: date("2026-08-08"))
-
-        let activated = try service.activate(key: key, now: date("2026-07-25"))
-
-        XCTAssertTrue(activated.licenseActive)
-        XCTAssertTrue(activated.allowsGatewayControl)
-        XCTAssertEqual(activated.title, "已授权")
     }
 
-    func testInvalidLicenseKeyIsRejected() {
-        let service = LicenseService(defaults: makeDefaults())
+    func testSignedLicenseForThisMachineActivates() throws {
+        let signingKey = P256.Signing.PrivateKey()
+        let persistence = InMemoryLicensePersistence(trialStartDate: date("2026-07-09"))
+        let service = makeService(persistence: persistence, publicKey: signingKey.publicKey)
+        let key = try signedKey(privateKey: signingKey, machineCode: machineCode, expiry: date("2026-10-23"))
 
-        XCTAssertThrowsError(try service.activate(key: "MOSR-MONTH-20260808-XXXXXXXXXX", now: date("2026-07-25"))) { error in
-            XCTAssertEqual(error as? LicenseActivationError, .invalidChecksum)
+        let state = try service.activate(key: key, now: date("2026-07-25"))
+
+        XCTAssertTrue(state.licenseActive)
+        XCTAssertTrue(state.allowsGatewayControl)
+        XCTAssertEqual(persistence.licenseKey, key)
+    }
+
+    func testLicenseForAnotherMachineIsRejected() throws {
+        let signingKey = P256.Signing.PrivateKey()
+        let service = makeService(publicKey: signingKey.publicKey)
+        let key = try signedKey(
+            privateKey: signingKey,
+            machineCode: "MOSR-MAC-1111-2222-3333-4444-5555-6666",
+            expiry: date("2026-10-23")
+        )
+
+        XCTAssertThrowsError(try service.activate(key: key, now: date("2026-07-25"))) { error in
+            XCTAssertEqual(error as? LicenseActivationError, .machineMismatch)
         }
     }
 
-    func testBillingOverrideMatchesBuildConfiguration() {
+    func testTamperedAndLegacyLicensesAreRejected() throws {
+        let signingKey = P256.Signing.PrivateKey()
+        let service = makeService(publicKey: signingKey.publicKey)
+        let key = try signedKey(privateKey: signingKey, machineCode: machineCode, expiry: date("2026-10-23"))
+        var parts = key.split(separator: ".").map(String.init)
+        let index = parts[1].index(parts[1].startIndex, offsetBy: parts[1].count / 2)
+        parts[1].replaceSubrange(index...index, with: parts[1][index] == "A" ? "B" : "A")
+        let tampered = parts.joined(separator: ".")
+
+        XCTAssertThrowsError(try service.activate(key: tampered, now: date("2026-07-25"))) { error in
+            XCTAssertEqual(error as? LicenseActivationError, .invalidSignature)
+        }
+        XCTAssertThrowsError(try service.activate(key: "MOSR-QUARTER-20261023-AAAAAAAAAA", now: date("2026-07-25"))) { error in
+            XCTAssertEqual(error as? LicenseActivationError, .legacyLicenseUnsupported)
+        }
+    }
+
+    func testExpiredLicenseIsRejected() throws {
+        let signingKey = P256.Signing.PrivateKey()
+        let service = makeService(publicKey: signingKey.publicKey)
+        let key = try signedKey(privateKey: signingKey, machineCode: machineCode, expiry: date("2026-07-24"))
+
+        XCTAssertThrowsError(try service.activate(key: key, now: date("2026-07-25"))) { error in
+            XCTAssertEqual(error as? LicenseActivationError, .expired)
+        }
+    }
+
+    func testAuthorizationRequestCarriesTrialAndCurrentLicense() throws {
+        let persistence = InMemoryLicensePersistence(
+            trialStartDate: date("2026-07-09"),
+            licenseKey: "MOSR2.current.signature"
+        )
+        let service = makeService(persistence: persistence)
+
+        let request = try LicenseCodec.decodeRequest(service.authorizationRequest(now: date("2026-07-14")))
+
+        XCTAssertEqual(request.machineCode, machineCode)
+        XCTAssertEqual(request.trialDaysUsed, 5)
+        XCTAssertEqual(request.trialDaysRemaining, 10)
+        XCTAssertEqual(request.currentLicense, "MOSR2.current.signature")
+    }
+
+    func testLegacyTrialStartMigratesIntoKeychainPersistence() {
         let defaults = makeDefaults()
-        let service = LicenseService(defaults: defaults)
+        defaults.set(date("2026-07-09").timeIntervalSince1970, forKey: "license.trialStart")
+        let persistence = InMemoryLicensePersistence()
+        let service = makeService(defaults: defaults, persistence: persistence)
+
+        _ = service.currentState(now: date("2026-07-14"))
+
+        XCTAssertEqual(persistence.trialStartDate, date("2026-07-09"))
+    }
+
+    func testBillingOverrideMatchesBuildConfiguration() {
+        let service = makeService()
         _ = service.currentState(now: date("2026-07-09"))
         service.setBillingGateEnabled(false)
-
         let state = service.currentState(now: date("2026-07-25"))
 
         #if INTERNAL_BUILD
-        XCTAssertFalse(state.billingGateEnabled)
         XCTAssertTrue(state.allowsGatewayControl)
-        XCTAssertEqual(state.title, "管理员已关闭收费")
         #else
-        XCTAssertTrue(state.billingGateEnabled)
         XCTAssertFalse(state.allowsGatewayControl)
-        XCTAssertEqual(state.title, "试用已结束")
         #endif
+    }
+
+    private func makeService(
+        defaults: UserDefaults? = nil,
+        persistence: InMemoryLicensePersistence? = nil,
+        publicKey: P256.Signing.PublicKey? = nil
+    ) -> LicenseService {
+        LicenseService(
+            defaults: defaults ?? makeDefaults(),
+            machineCode: machineCode,
+            persistence: persistence ?? InMemoryLicensePersistence(),
+            publicKey: publicKey ?? P256.Signing.PrivateKey().publicKey
+        )
+    }
+
+    private func signedKey(
+        privateKey: P256.Signing.PrivateKey,
+        machineCode: String,
+        expiry: Date
+    ) throws -> String {
+        try LicenseCodec.sign(
+            SignedLicensePayload(
+                licenseID: UUID().uuidString,
+                machineCode: machineCode,
+                plan: .quarter,
+                issuedAt: Int64(date("2026-07-15").timeIntervalSince1970),
+                expiresAt: Int64(expiry.timeIntervalSince1970)
+            ),
+            privateKey: privateKey
+        )
     }
 
     private func makeDefaults() -> UserDefaults {

@@ -18,6 +18,11 @@ final class LicenseStore: ObservableObject {
         state.allowsGatewayControl
     }
 
+    var machineCode: String { state.machineCode }
+    var trialDaysUsed: Int { state.trialDaysUsed }
+    var trialDaysRemaining: Int { state.trialDaysRemaining }
+    var authorizationRequestCode: String { service.authorizationRequest() }
+
     var billingGateEnabled: Bool {
         get {
             state.billingGateEnabled

@@ -63,7 +63,7 @@ COPYFILE_DISABLE=1 pkgbuild \
   --root "$PAYLOAD_DIR" \
   --scripts "$SCRIPTS_DIR" \
   --identifier "com.a-tube.mac-mini-vpn-gateway.pkg" \
-  --version "1.0.0" \
+  --version "1.1.0" \
   --install-location "/" \
   "$PKG_UNSIGNED_TMP"
 

@@ -1,3 +1,5 @@
+import AppKit
+import LicenseCore
 import SwiftUI
 
 struct LicenseView: View {
@@ -7,11 +9,51 @@ struct LicenseView: View {
         VStack(alignment: .leading, spacing: 16) {
             header
             planGrid
+            machineLicensePanel
             activationPanel
             #if INTERNAL_BUILD
             adminPanel
             #endif
         }
+    }
+
+    private var machineLicensePanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("本机授权信息")
+                .font(.headline)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("机器码")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(licenseStore.machineCode)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                Button {
+                    copyToPasteboard(licenseStore.machineCode)
+                } label: {
+                    Label("复制机器码", systemImage: "doc.on.doc")
+                }
+            }
+
+            HStack(spacing: 18) {
+                Label("已使用试用 \(licenseStore.trialDaysUsed) 天", systemImage: "clock")
+                Label("剩余试用 \(licenseStore.trialDaysRemaining) 天", systemImage: "hourglass")
+                Spacer()
+                Button {
+                    copyToPasteboard(licenseStore.authorizationRequestCode)
+                } label: {
+                    Label("复制授权申请码", systemImage: "doc.on.clipboard")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .font(.callout)
+        }
+        .padding(14)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var header: some View {
@@ -69,7 +111,7 @@ struct LicenseView: View {
             Text("输入授权码")
                 .font(.headline)
             HStack {
-                TextField("MOSR-MONTH-20260808-XXXXXXXXXX", text: $licenseStore.licenseKeyInput)
+                TextField("MOSR2.授权数据.签名", text: $licenseStore.licenseKeyInput)
                     .textFieldStyle(.roundedBorder)
                     .textSelection(.enabled)
                 Button {
@@ -96,6 +138,11 @@ struct LicenseView: View {
         .padding(14)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func copyToPasteboard(_ value: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
     }
 
     #if INTERNAL_BUILD
