@@ -18,6 +18,11 @@ let package = Package(
             dependencies: ["LicenseCore"],
             path: "Sources/LicenseIssuerCore"
         ),
+        .target(
+            name: "TestPaymentCore",
+            dependencies: ["LicenseCore", "LicenseIssuerCore"],
+            path: "Sources/TestPaymentCore"
+        ),
         .executableTarget(
             name: "LicenseIssuer",
             dependencies: ["LicenseCore", "LicenseIssuerCore"],
@@ -37,6 +42,11 @@ let package = Package(
             name: "LicenseIssuerTests",
             dependencies: ["LicenseCore", "LicenseIssuerCore"],
             path: "Tests/LicenseIssuerTests"
+        ),
+        .testTarget(
+            name: "TestPaymentCoreTests",
+            dependencies: ["LicenseCore", "LicenseIssuerCore", "TestPaymentCore"],
+            path: "Tests/TestPaymentCoreTests"
         ),
         .testTarget(
             name: "MacMiniVPNGatewayAppTests",
