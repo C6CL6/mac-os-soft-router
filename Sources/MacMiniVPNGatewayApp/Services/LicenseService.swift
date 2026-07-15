@@ -81,10 +81,15 @@ final class LicenseService {
 
     convenience init(defaults: UserDefaults = .standard) {
         let machineCode = MachineIdentity.currentCode()
+        #if TEST_PAYMENT
+        let persistenceService = "com.a-tube.mac-mini-vpn-gateway.license.test-payment"
+        #else
+        let persistenceService = "com.a-tube.mac-mini-vpn-gateway.license"
+        #endif
         self.init(
             defaults: defaults,
             machineCode: machineCode,
-            persistence: KeychainLicensePersistence(machineCode: machineCode),
+            persistence: KeychainLicensePersistence(service: persistenceService, machineCode: machineCode),
             publicKey: LicensePublicKey.publicKey
         )
     }

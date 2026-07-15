@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 @MainActor
 final class LicenseStore: ObservableObject {
@@ -8,6 +9,20 @@ final class LicenseStore: ObservableObject {
     @Published var activationError: String?
 
     private let service: LicenseService
+
+    #if TEST_PAYMENT
+    lazy var testPaymentStore = TestPaymentPurchaseStore(
+        machineCode: state.machineCode,
+        authorizationRequest: { [weak self] in self?.service.authorizationRequest() ?? "" },
+        activate: { [weak self] key in
+            guard let self else { return }
+            self.state = try self.service.activate(key: key)
+            self.activationMessage = "测试授权已自动生效。"
+            self.activationError = nil
+        },
+        openURL: { NSWorkspace.shared.open($0) }
+    )
+    #endif
 
     init(service: LicenseService = LicenseService()) {
         self.service = service
