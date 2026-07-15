@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "LicenseCore", targets: ["LicenseCore"]),
+        .executable(name: "MockPaymentServer", targets: ["MockPaymentServer"]),
         .executable(name: "MacMiniVPNGatewayApp", targets: ["MacMiniVPNGatewayApp"])
     ],
     targets: [
@@ -34,6 +35,11 @@ let package = Package(
             path: "Sources/TestPaymentKeyTool"
         ),
         .executableTarget(
+            name: "MockPaymentServer",
+            dependencies: ["LicenseCore", "LicenseIssuerCore", "TestPaymentCore"],
+            path: "Sources/MockPaymentServer"
+        ),
+        .executableTarget(
             name: "MacMiniVPNGatewayApp",
             dependencies: ["LicenseCore"],
             path: "Sources/MacMiniVPNGatewayApp"
@@ -52,6 +58,11 @@ let package = Package(
             name: "TestPaymentCoreTests",
             dependencies: ["LicenseCore", "LicenseIssuerCore", "TestPaymentCore"],
             path: "Tests/TestPaymentCoreTests"
+        ),
+        .testTarget(
+            name: "MockPaymentServerTests",
+            dependencies: ["LicenseCore", "TestPaymentCore", "MockPaymentServer"],
+            path: "Tests/MockPaymentServerTests"
         ),
         .testTarget(
             name: "MacMiniVPNGatewayAppTests",
