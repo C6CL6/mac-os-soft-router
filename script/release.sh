@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${SWIFTFLAGS:-}" == *"TEST_PAYMENT"* ]] || [ "${TEST_PAYMENT:-0}" = "1" ]; then
+  echo "refusing public release: TEST_PAYMENT must not be enabled" >&2
+  exit 2
+fi
+
 APP_DISPLAY_NAME="Mac OS软路由"
 EXECUTABLE_NAME="MacMiniVPNGatewayApp"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

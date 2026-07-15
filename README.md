@@ -129,6 +129,39 @@ In that build, the `启用收费限制` switch appears on the app **授权** pag
 macOS **Settings** window. Default builds and release builds omit this UI and
 force billing enforcement on. Do not distribute an internal build to customers.
 
+## Local Test Payment Environment
+
+The `test-payment-environment` branch contains a localhost-only simulated
+checkout. It never creates a real charge and does not use the production
+license-signing key.
+
+Initialize the independent test key once:
+
+```bash
+./script/setup_test_payment_key.sh
+```
+
+Start the mock service in one terminal:
+
+```bash
+./script/run_test_payment_server.sh
+```
+
+Then build and open the test-payment app:
+
+```bash
+./script/build_and_run_test_payment.sh
+```
+
+The app creates an order, opens `http://127.0.0.1:8787` in the browser, polls
+the order, and automatically activates the test license after **模拟付款成功** is
+clicked. Test licenses and trial state use a separate Keychain service and
+cannot overwrite the production app's license state.
+
+See `docs/TEST_PAYMENT_GUIDE.md` for complete success, failure, cancellation,
+restart, and troubleshooting checks. `script/release.sh` refuses to run when
+`TEST_PAYMENT` is enabled.
+
 ## Public Release
 
 A public release needs Apple Developer certificates and notarization credentials.
