@@ -20,7 +20,11 @@ final class PaymentClientTests: XCTestCase {
         )
         URLProtocolStub.handler = { request in
             XCTAssertEqual(request.httpMethod, "POST")
+            #if ALIPAY_SANDBOX_PAYMENT
+            XCTAssertEqual(request.url?.path, "/api/v1/vpn-payment/orders")
+            #else
             XCTAssertEqual(request.url?.path, "/api/v1/orders")
+            #endif
             let body = try self.requestBody(request)
             XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("amount"))
             XCTAssertEqual(try JSONDecoder().decode(CreatePaymentOrderRequest.self, from: body).plan, .quarter)
@@ -44,7 +48,11 @@ final class PaymentClientTests: XCTestCase {
             licenseExpiresAt: 123
         )
         URLProtocolStub.handler = { request in
+            #if ALIPAY_SANDBOX_PAYMENT
+            XCTAssertEqual(request.url?.path, "/api/v1/vpn-payment/orders/order-1")
+            #else
             XCTAssertEqual(request.url?.path, "/api/v1/orders/order-1")
+            #endif
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer status-token-1")
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONEncoder().encode(expected))
         }

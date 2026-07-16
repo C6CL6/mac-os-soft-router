@@ -2,9 +2,8 @@ import CryptoKit
 import Foundation
 
 enum SandboxCloudLicensePublicKey {
-    // Task 10 must replace this Task 5 interoperability-fixture public key with
-    // the dedicated sandbox cloud signing public key. Never add its private key here.
-    private static let x963Base64 = "BHmJU+foE0/fPBOfY9P7zMJSootspQWeYYN0qBIxJA8/yDJnrscl4YtmF2w2hdElcgGmcDOBlYWiKiljUBWa5ws="
+    // Dedicated sandbox cloud signing public key. The private key is never bundled.
+    private static let x963Base64 = "BFtQ0OGgg6mm/YV5cqpiJsdEcRwiX1+fMveNC6SoBTZxJMek3EzH1aPUqExsNRByW2tZUokT5FYdCvvDWC9jBOw="
 
     static let publicKey = try! P256.Signing.PublicKey(
         x963Representation: Data(base64Encoded: x963Base64)!

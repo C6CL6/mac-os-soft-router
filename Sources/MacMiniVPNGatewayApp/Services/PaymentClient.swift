@@ -30,6 +30,14 @@ final class PaymentClient: PaymentClientProtocol {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    private static var ordersPath: String {
+        #if ALIPAY_SANDBOX_PAYMENT
+        "api/v1/vpn-payment/orders"
+        #else
+        "api/v1/orders"
+        #endif
+    }
+
     init(baseURL: URL = URL(string: "http://127.0.0.1:8787")!, session: URLSession? = nil) {
         self.baseURL = baseURL
         if let session {
@@ -44,7 +52,7 @@ final class PaymentClient: PaymentClientProtocol {
 
     func createOrder(_ request: CreatePaymentOrderRequest) async throws -> CreatePaymentOrderResponse {
         try validateBaseURL()
-        var urlRequest = URLRequest(url: baseURL.appending(path: "api/v1/orders"))
+        var urlRequest = URLRequest(url: baseURL.appending(path: Self.ordersPath))
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.httpBody = try encoder.encode(request)
@@ -56,7 +64,7 @@ final class PaymentClient: PaymentClientProtocol {
         guard !statusToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw PaymentClientError.missingStatusToken
         }
-        var request = URLRequest(url: baseURL.appending(path: "api/v1/orders/\(orderID)"))
+        var request = URLRequest(url: baseURL.appending(path: "\(Self.ordersPath)/\(orderID)"))
         request.setValue("Bearer \(statusToken)", forHTTPHeaderField: "Authorization")
         return try await send(request, as: PaymentOrderStatusResponse.self)
     }
